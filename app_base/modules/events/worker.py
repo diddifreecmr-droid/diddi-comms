@@ -42,7 +42,9 @@ class OutboxDispatcher:
                     break
                 try:
                     with published_event_context(
-                        request_id=event.correlation_id, span_name=f"publish {event.event_type}"
+                        request_id=event.correlation_id,
+                        span_name=f"publish {event.event_type}",
+                        parent_traceparent=event.traceparent,
                     ) as carrier:
                         stream_event = replace(
                             self._stream_event(event),

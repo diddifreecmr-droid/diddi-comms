@@ -143,5 +143,5 @@ The graph was built from commit `6eabfc5f`. God nodes: `ApiError`, `Communicatio
 | P2 store | `core/request_context.py`: one ContextVar, bound with a token and reset in `finally` |
 | P3 logs | `core/observability.py` (ids on every line, lowercase level, `event`, `schema_version`, `resource`); access line `http.request.completed` / `.failed`; uvicorn access log off (`--no-access-log`) |
 | P4 outgoing | `core/outgoing.py` httpx event hook (allow-list goes in `should_send_ids`); used by service tokens and the AI clients; resolver and Support clients already send the id by hand |
-| P5 async | `core/event_context.py`: worker publishes `traceparent`/`tracestate` in the envelope (PRODUCER span); consumer binds `request_id` (or `correlation_id`) and continues the trace (CONSUMER span) |
+| P5 async | `core/event_context.py`: the outbox row stores the creating request's `traceparent` (column `outbox_events.traceparent`, migration 0011); the worker publishes it in the envelope as the parent of a PRODUCER span; consumer binds `request_id` (or `correlation_id`) and continues the trace (CONSUMER span) |
 | P6 tracing | `core/tracing.py`: ParentBased 10 % sampler when `ENVIRONMENT=production`; worker keeps the API `service.name`, `diddi.component=worker` |

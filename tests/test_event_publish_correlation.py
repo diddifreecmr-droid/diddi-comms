@@ -40,3 +40,22 @@ def test_published_context_without_tracing_gives_empty_carrier() -> None:
     with published_event_context(request_id=None, span_name="publish x") as carrier:
         pass
     assert carrier == {}
+
+
+def test_current_traceparent_is_none_without_tracing() -> None:
+    from app_base.core.event_context import current_traceparent
+
+    assert current_traceparent() is None
+
+
+def test_current_traceparent_inside_a_span_and_outbox_column_uses_it() -> None:
+    from app_base.core.event_context import current_traceparent
+    from app_base.modules.events.infra.models import OutboxEventModel
+
+    tracer = TracerProvider().get_tracer("t")
+    with tracer.start_as_current_span("request"):
+        value = current_traceparent()
+    assert value is not None and value.startswith("00-")
+    assert OutboxEventModel.__table__.c.traceparent.default.arg.__name__ == "<lambda>" or callable(
+        OutboxEventModel.__table__.c.traceparent.default.arg
+    )

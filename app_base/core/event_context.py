@@ -10,6 +10,17 @@ from opentelemetry.propagate import extract
 from app_base.core.request_context import bind_request_id, reset_request_id
 
 
+def current_traceparent() -> str | None:
+    """W3C traceparent of the active span, or None when tracing is off (no valid span)."""
+    from opentelemetry.propagate import inject
+
+    if not trace.get_current_span().get_span_context().is_valid:
+        return None
+    carrier: dict[str, str] = {}
+    inject(carrier)
+    return carrier.get("traceparent")
+
+
 @contextmanager
 def consumed_event_context(
     *, request_id: str | None, traceparent: str | None, tracestate: str | None, span_name: str
@@ -39,7 +50,9 @@ def consumed_event_context(
 
 
 @contextmanager
-def published_event_context(*, request_id: str | None, span_name: str) -> Iterator[dict[str, str]]:
+def published_event_context(
+    *, request_id: str | None, span_name: str, parent_traceparent: str | None = None
+) -> Iterator[dict[str, str]]:
     """Bind the originating request id and open a PRODUCER span while an event is published.
 
     Yields a carrier (`traceparent`, maybe `tracestate`) to put in the stream envelope.
@@ -48,6 +61,7 @@ def published_event_context(*, request_id: str | None, span_name: str) -> Iterat
     from opentelemetry.propagate import inject
 
     token = bind_request_id(request_id)
+    parent_token = otel_context.attach(extract({"traceparent": parent_traceparent})) if parent_traceparent else None
     try:
         with trace.get_tracer("diddicomms.events").start_as_current_span(span_name, kind=trace.SpanKind.PRODUCER):
             carrier: dict[str, str] = {}
@@ -55,4 +69,6 @@ def published_event_context(*, request_id: str | None, span_name: str) -> Iterat
                 inject(carrier)
             yield carrier
     finally:
+        if parent_token is not None:
+            otel_context.detach(parent_token)
         reset_request_id(token)
