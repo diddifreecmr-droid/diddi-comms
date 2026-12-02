@@ -49,10 +49,46 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+extend-select = ["TID251", "C901", "E722", "T20", "ERA001", "F401"]
 ignore = ["B008"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 15
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"sqlalchemy".msg = "Standard section 9: only infra/presentation/core/main may import sqlalchemy."
+"redis".msg = "Standard section 9: only infra/presentation/core/main may import redis."
+"httpx".msg = "Standard section 9: only infra/presentation/core/main may import httpx."
+"requests".msg = "Standard section 9: only infra/presentation/core/main may import requests."
+"fastapi".msg = "Standard section 9: only infra/presentation/core/main may import fastapi."
 
 [tool.ruff.lint.per-file-ignores]
 "alembic/versions/*" = ["E501", "I001"]
+# Folders always allowed (human decision, ticket 164).
+"tests/**" = ["TID251"]
+"alembic/**" = ["TID251"]
+"scripts/**" = ["TID251", "T20"]
+# Layers where these imports belong.
+"app_base/modules/*/infra/**" = ["TID251"]
+"app_base/modules/*/presentation/**" = ["TID251"]
+"app_base/core/**" = ["TID251"]
+"app_base/main.py" = ["TID251"]
+
+# baseline (standard section 9) - remove the line when fixed
+"app_base/modules/ai/application.py" = ["TID251"]
+"app_base/modules/ai/decision_gate.py" = ["TID251"]
+"app_base/modules/ai/provider.py" = ["TID251"]
+"app_base/modules/audit/application.py" = ["TID251"]
+"app_base/modules/calls/application.py" = ["TID251"]
+"app_base/modules/conversations/application.py" = ["TID251"]
+"app_base/modules/conversations/backoffice.py" = ["TID251"]
+"app_base/modules/conversations/safety.py" = ["TID251"]
+"app_base/modules/events/application.py" = ["TID251"]
+"app_base/modules/events/consumer.py" = ["TID251"]
+"app_base/modules/events/worker.py" = ["TID251"]
+"app_base/modules/realtime/router.py" = ["TID251"]
+"app_base/modules/support/read_client.py" = ["TID251"]
+"tests/test_backoffice_router.py" = ["E501"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

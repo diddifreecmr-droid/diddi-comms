@@ -1,0 +1,17 @@
+# Architecture baseline (standard section 9, ticket 164). One line per known violation: <rule> <file>.
+# Remove a line when the code is fixed. Never add a line for new code.
+application-imports-infra-or-presentation app_base/modules/ai/application.py
+application-imports-infra-or-presentation app_base/modules/audit/application.py
+application-imports-infra-or-presentation app_base/modules/calls/application.py
+application-imports-infra-or-presentation app_base/modules/conversations/application.py
+application-imports-infra-or-presentation app_base/modules/events/application.py
+file-over-800-lines app_base/modules/conversations/application.py
+file-over-800-lines app_base/modules/conversations/presentation/router.py
+module-not-layered app_base/modules/ai
+module-not-layered app_base/modules/calls
+module-not-layered app_base/modules/platform
+module-not-layered app_base/modules/realtime
+module-not-layered app_base/modules/support
+redis-outside-allowed-files app_base/main.py
+redis-outside-allowed-files app_base/modules/events/consumer.py
+redis-outside-allowed-files app_base/modules/events/worker.py
