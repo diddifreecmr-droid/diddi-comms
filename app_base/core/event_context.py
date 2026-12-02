@@ -36,3 +36,23 @@ def consumed_event_context(
         if context_token is not None:
             otel_context.detach(context_token)
         reset_request_id(token)
+
+
+@contextmanager
+def published_event_context(*, request_id: str | None, span_name: str) -> Iterator[dict[str, str]]:
+    """Bind the originating request id and open a PRODUCER span while an event is published.
+
+    Yields a carrier (`traceparent`, maybe `tracestate`) to put in the stream envelope.
+    The carrier is empty when tracing is off (no valid span), so nothing is invented.
+    """
+    from opentelemetry.propagate import inject
+
+    token = bind_request_id(request_id)
+    try:
+        with trace.get_tracer("diddicomms.events").start_as_current_span(span_name, kind=trace.SpanKind.PRODUCER):
+            carrier: dict[str, str] = {}
+            if trace.get_current_span().get_span_context().is_valid:
+                inject(carrier)
+            yield carrier
+    finally:
+        reset_request_id(token)

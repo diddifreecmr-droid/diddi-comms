@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import Depends, Header
 
 from app_base.core.errors import ApiError
+from app_base.core.request_context import valid_request_id
 from app_base.core.security import FreeIDTokenVerifier
 
 
@@ -110,10 +111,9 @@ def require_delegated_operator(*, required_scope: str) -> Callable[..., Delegate
             raise ApiError(403, "BACKOFFICE_REASON_REQUIRED", "A valid Backoffice reason is required.")
         if not x_request_id:
             raise ApiError(400, "REQUEST_ID_REQUIRED", "X-Request-ID is required.")
-        try:
-            request_id = str(UUID(x_request_id))
-        except ValueError as exc:
-            raise ApiError(400, "REQUEST_ID_INVALID", "X-Request-ID must be a UUID.") from exc
+        request_id = valid_request_id(x_request_id)
+        if request_id is None:
+            raise ApiError(400, "REQUEST_ID_INVALID", "X-Request-ID must match [A-Za-z0-9._-]{1,128}.")
         return DelegatedOperator(
             service=service,
             operator_user_id=operator_user_id,

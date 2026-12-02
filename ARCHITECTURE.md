@@ -135,3 +135,13 @@ An agent must NOT edit these without `critical_approved: yes` in the ticket (see
 `graphify-out/GRAPH_REPORT.md` = overview. Ask the graph instead of re-reading files:
 `graphify query "<question>"`, `graphify explain "<Symbol>"`, `graphify path "A" "B"`.
 The graph was built from commit `6eabfc5f`. God nodes: `ApiError`, `CommunicationContext`, `ConversationRepository`, `TaskReference`, `AuditEventDraft`, `ConversationAccessPolicy`, `OutboxEventDraft`, `AuthenticatedUser`.
+
+## 10. Request correlation (ticket 180, standard section 10)
+| Piece | Where |
+|---|---|
+| P1 incoming | `core/request_logging.py` (regex, `X-Correlation-ID` alias, replace invalid), `core/errors.py` (header on crash 500) |
+| P2 store | `core/request_context.py`: one ContextVar, bound with a token and reset in `finally` |
+| P3 logs | `core/observability.py` (ids on every line, lowercase level, `event`, `schema_version`, `resource`); access line `http.request.completed` / `.failed`; uvicorn access log off (`--no-access-log`) |
+| P4 outgoing | `core/outgoing.py` httpx event hook (allow-list goes in `should_send_ids`); used by service tokens and the AI clients; resolver and Support clients already send the id by hand |
+| P5 async | `core/event_context.py`: worker publishes `traceparent`/`tracestate` in the envelope (PRODUCER span); consumer binds `request_id` (or `correlation_id`) and continues the trace (CONSUMER span) |
+| P6 tracing | `core/tracing.py`: ParentBased 10 % sampler when `ENVIRONMENT=production`; worker keeps the API `service.name`, `diddi.component=worker` |

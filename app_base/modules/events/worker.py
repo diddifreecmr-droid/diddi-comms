@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from contextlib import suppress
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
@@ -11,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app_base.core.database import async_session_factory, engine
+from app_base.core.event_context import published_event_context
 from app_base.core.metrics import shared_increment, shared_set_gauge
 from app_base.core.observability import configure_logging
 from app_base.core.redis import create_diddisend_events_redis, create_redis, create_support_events_redis
@@ -39,7 +41,15 @@ class OutboxDispatcher:
                     await session.rollback()
                     break
                 try:
-                    stream_id = await self.publisher.publish(self._stream_event(event))
+                    with published_event_context(
+                        request_id=event.correlation_id, span_name=f"publish {event.event_type}"
+                    ) as carrier:
+                        stream_event = replace(
+                            self._stream_event(event),
+                            traceparent=carrier.get("traceparent"),
+                            tracestate=carrier.get("tracestate"),
+                        )
+                        stream_id = await self.publisher.publish(stream_event)
                 except Exception as exc:
                     await self._record_failure(session, event, exc)
                     await session.commit()
@@ -123,7 +133,7 @@ async def run_worker() -> None:
     configure_worker_tracing(
         engine,
         endpoint=settings.otel_exporter_otlp_endpoint,
-        service_name=f"{settings.app_name}-worker",
+        service_name=settings.app_name,
     )
     local_redis = create_redis()
     support_events_redis = create_support_events_redis()

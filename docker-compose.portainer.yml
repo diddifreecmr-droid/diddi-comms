@@ -36,7 +36,7 @@ services:
       [
         "sh",
         "-c",
-        "alembic upgrade head && uvicorn app_base.main:app --host 0.0.0.0 --port 8040",
+        "alembic upgrade head && uvicorn app_base.main:app --host 0.0.0.0 --port 8040 --no-access-log",
       ]
     environment:
       APP_NAME: DiddiComms

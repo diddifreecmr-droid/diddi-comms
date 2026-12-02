@@ -14,5 +14,5 @@ RUN pip install --no-cache-dir -e .
 
 EXPOSE 8040
 
-CMD ["uvicorn", "app_base.main:app", "--host", "0.0.0.0", "--port", "8040"]
+CMD ["uvicorn", "app_base.main:app", "--host", "0.0.0.0", "--port", "8040", "--no-access-log"]
 

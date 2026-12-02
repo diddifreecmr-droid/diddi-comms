@@ -6,6 +6,8 @@ from typing import Any
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app_base.core.settings import settings
+
 logger = logging.getLogger(__name__)
 _configured = False
 
@@ -23,11 +25,16 @@ def configure_tracing(app: FastAPI, engine: AsyncEngine, *, endpoint: str | None
 
 
 def configure_worker_tracing(engine: AsyncEngine, *, endpoint: str | None, service_name: str) -> bool:
-    """Enable dependency traces in the worker process when OTLP is configured."""
-    return _configure_dependencies(engine, endpoint=endpoint, service_name=service_name) is not None
+    """Enable dependency traces in the worker process when OTLP is configured.
+
+    The worker keeps the API's `service.name` and is told apart by `diddi.component=worker`.
+    """
+    return _configure_dependencies(engine, endpoint=endpoint, service_name=service_name, component="worker") is not None
 
 
-def _configure_dependencies(engine: AsyncEngine, *, endpoint: str | None, service_name: str) -> Any | None:
+def _configure_dependencies(
+    engine: AsyncEngine, *, endpoint: str | None, service_name: str, component: str = "api"
+) -> Any | None:
     global _configured
     if not endpoint or _configured:
         return None
@@ -40,9 +47,14 @@ def _configure_dependencies(engine: AsyncEngine, *, endpoint: str | None, servic
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 
-    resource = Resource.create({"service.name": service_name, "service.namespace": "diddi"})
-    provider = TracerProvider(resource=resource)
+    resource = Resource.create(
+        {"service.name": service_name, "service.namespace": "diddi", "diddi.component": component}
+    )
+    # Production keeps 10 % of new traces; a parent's decision is always honoured (P6).
+    sampler = ParentBased(TraceIdRatioBased(0.1)) if settings.environment == "production" else None
+    provider = TracerProvider(resource=resource, **({"sampler": sampler} if sampler else {}))
     exporter = OTLPSpanExporter(endpoint=_trace_endpoint(endpoint))
     provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)

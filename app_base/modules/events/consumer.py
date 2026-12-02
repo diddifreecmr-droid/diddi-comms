@@ -61,7 +61,7 @@ class InboundEvent:
                 payload=payload,
                 aggregate_version=aggregate_version,
                 source_service=str(envelope["source_service"]) if envelope.get("source_service") else None,
-                request_id=_optional_text(envelope.get("request_id")),
+                request_id=_optional_text(envelope.get("request_id")) or _optional_text(envelope.get("correlation_id")),
                 traceparent=_optional_text(envelope.get("traceparent")),
                 tracestate=_optional_text(envelope.get("tracestate")),
             )

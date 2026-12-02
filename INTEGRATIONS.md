@@ -54,7 +54,7 @@ WebSocket details that clients rely on:
 | What | Known consumers | Defined in |
 |---|---|---|
 | Audience `diddicomms` and scope names `diddicomms:backoffice:read`, `:backoffice:write`, `diddicomms:support-cases:read`, `:support-cases:write`, `diddicomms:messages:write` | `diddi-admin` (backoffice scopes); DiddiFreeID must register them (not verified) | constants at the top of `conversations/presentation/router.py`; `IDENTITY_AUDIENCE` in `core/settings.py` |
-| Delegated-operator headers `X-Backoffice-Actor` (UUID), `X-Backoffice-Reason` (1-200 chars), `X-Request-ID` (UUID) | `diddi-admin` (`backend/app/modules/diddicomms.py`) | `app_base/core/auth_deps.py`; fixture `docs/diddiconnect/fixtures/delegated-operator.v1.json` |
+| Delegated-operator headers `X-Backoffice-Actor` (UUID), `X-Backoffice-Reason` (1-200 chars), `X-Request-ID` (`[A-Za-z0-9._-]{1,128}`, not only UUID since ticket 180) | `diddi-admin` (`backend/app/modules/diddicomms.py`) | `app_base/core/auth_deps.py`; fixture `docs/diddiconnect/fixtures/delegated-operator.v1.json` |
 | Error body `{"error": {"code", "message", "request_id", "details"?}}` and the error codes | every HTTP consumer (which codes each one reads is not verified) | `app_base/core/errors.py`; fixture `docs/diddiconnect/fixtures/error-envelope.v1.json` |
 | Module manifest `diddiconnect.module.v1` | not verified (no reader found in sibling code) | `manifests/diddicomms.v1.json`, schema `docs/diddiconnect/diddiconnect.module.v1.schema.json` |
 | Peer manifests and the task-context standard | DiddiGo, DiddiSend, DiddiFood teams (documents; use not verified) | `docs/diddiconnect/manifests/*.connect.v1.json`, `docs/diddiconnect/DIDDICONNECT_INTEGRATION_STANDARD_V1.md`, `docs/CONTEXT_RESOLVER_CONTRACT.md` |
@@ -104,7 +104,7 @@ DiddiFiles and DiddiPay are listed in the manifest as `proposed`. There is no cl
 | Phone dialer on the user's device | The call itself: the API only returns `tel:<number>` | none |
 
 ## 3. Auth between modules
-**How DiddiComms proves who it is.** It asks DiddiFreeID for a client-credentials token: `POST IDENTITY_SERVICE_TOKEN_URL`, form fields `grant_type`, `client_id`, `client_secret`, `audience`, `scope`, header `X-Client-ID`. It then sends `Authorization: Bearer <token>`, `X-Client-ID` and `X-Request-ID` (the resolver also sends `X-Correlation-ID`). Tokens are cached in memory per scope until about 30 s before expiry (`app_base/core/service_tokens.py`).
+**How DiddiComms proves who it is.** It asks DiddiFreeID for a client-credentials token: `POST IDENTITY_SERVICE_TOKEN_URL`, form fields `grant_type`, `client_id`, `client_secret`, `audience`, `scope`, header `X-Client-ID`. It then sends `Authorization: Bearer <token>`, `X-Client-ID` and `X-Request-ID` (the resolver also sends `X-Correlation-ID`). Since ticket 180 every outgoing httpx call (including OpenRouter, D9) gets `X-Request-ID` from `app_base/core/outgoing.py`, and `traceparent` when tracing is on. Incoming `X-Request-ID` is validated, `X-Correlation-ID` is an alias only when it is absent; responses and crash 500s carry `X-Request-ID`. Tokens are cached in memory per scope until about 30 s before expiry (`app_base/core/service_tokens.py`).
 
 | Target | Audience | Scope requested | Where the client id and secret come from |
 |---|---|---|---|

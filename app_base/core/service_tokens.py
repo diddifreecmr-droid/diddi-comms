@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from app_base.core.errors import ApiError
+from app_base.core.outgoing import correlation_event_hooks
 
 
 @dataclass
@@ -33,7 +34,9 @@ class ServiceTokenClient:
                 return cached[0]
 
             try:
-                async with httpx.AsyncClient(timeout=self.timeout_seconds, transport=self.transport) as client:
+                async with httpx.AsyncClient(
+                    timeout=self.timeout_seconds, transport=self.transport, event_hooks=correlation_event_hooks()
+                ) as client:
                     response = await client.post(
                         self.token_url,
                         headers={"X-Client-ID": self.client_id},

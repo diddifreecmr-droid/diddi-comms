@@ -140,7 +140,7 @@ async def test_service_token_rejects_header_client_id_mismatch(monkeypatch) -> N
 
 
 @pytest.mark.asyncio
-async def test_delegated_operator_requires_uuid_request_id() -> None:
+async def test_delegated_operator_rejects_malformed_request_id() -> None:
     dependency = require_delegated_operator(required_scope="diddicomms:backoffice:read")
     service = AuthenticatedService(
         subject="service:diddiadmin",
@@ -153,7 +153,25 @@ async def test_delegated_operator_requires_uuid_request_id() -> None:
             service=service,
             x_backoffice_actor=str(USER_ID),
             x_backoffice_reason="support-case:42",
-            x_request_id="not-a-uuid",
+            x_request_id="bad id!",
         )
 
     assert exc.value.code == "REQUEST_ID_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_delegated_operator_accepts_non_uuid_request_id() -> None:
+    """D8: any id matching [A-Za-z0-9._-]{1,128} is valid, not only a UUID."""
+    dependency = require_delegated_operator(required_scope="diddicomms:backoffice:read")
+    service = AuthenticatedService(
+        subject="service:diddiadmin",
+        client_id="diddiadmin-comms",
+        scopes=frozenset({"diddicomms:backoffice:read"}),
+    )
+    operator = await dependency(
+        service=service,
+        x_backoffice_actor=str(USER_ID),
+        x_backoffice_reason="support-case:42",
+        x_request_id="admin-req_7.a",
+    )
+    assert operator.request_id == "admin-req_7.a"
