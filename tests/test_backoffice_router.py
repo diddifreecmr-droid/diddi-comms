@@ -250,7 +250,7 @@ def test_backoffice_rejects_spoofed_client_id(backoffice_client) -> None:
     [
         ("X-Backoffice-Actor", "not-a-uuid", "BACKOFFICE_ACTOR_INVALID", 403),
         ("X-Backoffice-Reason", "", "BACKOFFICE_REASON_REQUIRED", 403),
-        ("X-Request-ID", "not-a-uuid", "REQUEST_ID_INVALID", 400),
+        ("X-Request-ID", "bad id!", "REQUEST_ID_INVALID", 400),
     ],
 )
 def test_backoffice_rejects_invalid_delegation_context(

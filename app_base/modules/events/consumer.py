@@ -12,6 +12,7 @@ from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app_base.core.event_context import consumed_event_context
 from app_base.core.metrics import increment, shared_increment, shared_set_gauge
 from app_base.core.settings import settings
 from app_base.modules.audit.application import AuditEventDraft, AuditRecorder
@@ -32,6 +33,9 @@ class InboundEvent:
     payload: dict[str, Any]
     aggregate_version: int = 0
     source_service: str | None = None
+    request_id: str | None = None
+    traceparent: str | None = None
+    tracestate: str | None = None
 
     @classmethod
     def from_stream_fields(cls, fields: dict[str, str]) -> InboundEvent:
@@ -57,6 +61,9 @@ class InboundEvent:
                 payload=payload,
                 aggregate_version=aggregate_version,
                 source_service=str(envelope["source_service"]) if envelope.get("source_service") else None,
+                request_id=_optional_text(envelope.get("request_id")) or _optional_text(envelope.get("correlation_id")),
+                traceparent=_optional_text(envelope.get("traceparent")),
+                tracestate=_optional_text(envelope.get("tracestate")),
             )
         except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ValueError("INBOUND_EVENT_INVALID") from exc
@@ -273,15 +280,21 @@ class RedisStreamConsumer:
     async def _process_entry(self, stream_id: str, fields: dict[str, str]) -> bool:
         try:
             event = InboundEvent.from_stream_fields(fields)
-            async with self.session_factory() as session:
-                already_processed = await session.get(
-                    ProcessedEventModel,
-                    {"consumer_name": self.group_name, "event_id": event.event_id},
-                )
-                if already_processed is None:
-                    await self.handler.handle(session, event)
-                    session.add(ProcessedEventModel(consumer_name=self.group_name, event_id=event.event_id))
-                    await session.commit()
+            with consumed_event_context(
+                request_id=event.request_id,
+                traceparent=event.traceparent,
+                tracestate=event.tracestate,
+                span_name=f"consume {event.event_type}",
+            ):
+                async with self.session_factory() as session:
+                    already_processed = await session.get(
+                        ProcessedEventModel,
+                        {"consumer_name": self.group_name, "event_id": event.event_id},
+                    )
+                    if already_processed is None:
+                        await self.handler.handle(session, event)
+                        session.add(ProcessedEventModel(consumer_name=self.group_name, event_id=event.event_id))
+                        await session.commit()
             await self.events_redis.xack(self.stream_name, self.group_name, stream_id)
             increment("diddicomms_inbound_events_total", {"outcome": "processed"})
             await shared_increment(
@@ -331,6 +344,11 @@ class RedisStreamConsumer:
             return 1
         item = pending[0]
         return int(item.get("times_delivered", item.get("delivery_count", 1)))
+
+
+def _optional_text(value: Any) -> str | None:
+    """Optional correlation fields: a non-string or empty value is ignored, never an error."""
+    return value if isinstance(value, str) and value else None
 
 
 def _event_case_id(event: InboundEvent) -> UUID:

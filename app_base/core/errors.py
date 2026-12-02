@@ -55,9 +55,11 @@ async def infrastructure_error_handler(request: Request, exc: Exception) -> JSON
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("unhandled_error", extra={"request_id": getattr(request.state, "request_id", None)})
+    request_id = getattr(request.state, "request_id", None)
+    logger.exception("unhandled_error", extra={"request_id": request_id})
     return JSONResponse(
         status_code=500,
+        headers={"X-Request-ID": request_id} if request_id else None,
         content={
             "error": {
                 "code": "INTERNAL_SERVER_ERROR",

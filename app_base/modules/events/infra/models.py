@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app_base.core.database import Base
+from app_base.core.event_context import current_traceparent
 
 
 class OutboxEventModel(Base):
@@ -27,6 +28,8 @@ class OutboxEventModel(Base):
     payload: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
     correlation_id: Mapped[str | None] = mapped_column(Text, nullable=True)
     causation_id: Mapped[UUID | None] = mapped_column(PgUUID(as_uuid=True), nullable=True)
+    # W3C traceparent of the request that created the event (standard section 10, P5).
+    traceparent: Mapped[str | None] = mapped_column(Text, nullable=True, default=current_traceparent)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

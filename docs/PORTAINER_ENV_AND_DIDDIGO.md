@@ -73,6 +73,28 @@ The matching DiddiFreeID service client must be active:
 - Allowed audience: `diddigo`
 - Allowed scope: `diddigo:comms-task:read`
 
+## DiddiFood Resolver Entry
+
+Add a `diddifood` entry next to `diddigo` in `OWNER_SERVICE_RESOLVERS_JSON`
+(no code change: the resolver is generic):
+
+```json
+{
+  "diddifood": {
+    "base_url": "https://diddifood-backend-staging.diddifree.com",
+    "client_id": "diddicomms-staging-diddifood",
+    "client_secret": "<stored only in Portainer>",
+    "audience": "diddifood",
+    "scope": "diddifood:comms-task:read"
+  }
+}
+```
+
+The matching DiddiFreeID service client (scope requested in ticket 105) must be
+active before the entry is used. Food serves `GET
+/internal/v1/comms/tasks/food_order/{order_id}`; see
+`docs/integrations/diddifood.md` for roles and state policies.
+
 ## DiddiGo Service Changes
 
 DiddiGo must expose this internal resolver endpoint:

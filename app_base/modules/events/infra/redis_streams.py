@@ -23,10 +23,12 @@ class StreamEvent:
     producer: str = "diddicomms"
     correlation_id: str | None = None
     causation_id: UUID | None = None
+    traceparent: str | None = None
+    tracestate: str | None = None
     occurred_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def to_stream_fields(self) -> dict[str, str]:
-        return {
+        fields = {
             "event_id": str(self.event_id),
             "event_type": self.event_type,
             "event_version": str(self.event_version),
@@ -39,6 +41,13 @@ class StreamEvent:
             "causation_id": str(self.causation_id) if self.causation_id else "",
             "payload": json.dumps(self.payload, separators=(",", ":"), sort_keys=True),
         }
+        # Optional keys (standard section 10): additive, omitted when unknown. The request id
+        # already travels as `correlation_id`; consumers restore it as request_id.
+        if self.traceparent:
+            fields["traceparent"] = self.traceparent
+        if self.tracestate:
+            fields["tracestate"] = self.tracestate
+        return fields
 
 
 class RedisStreamPublisher:

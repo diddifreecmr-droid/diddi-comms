@@ -6,6 +6,8 @@ import re
 import sys
 from datetime import UTC, datetime
 
+from app_base.core.request_context import current_request_id
+
 _BEARER_TOKEN = re.compile(r"(?i)bearer\s+[a-z0-9._~+/-]+=*")
 _PHONE_NUMBER = re.compile(r"(?<!\w)\+[1-9][0-9]{7,14}(?!\w)")
 _SENSITIVE_VALUE = re.compile(
@@ -21,7 +23,11 @@ def redact_text(value: str) -> str:
 
 class JsonRedactingFormatter(logging.Formatter):
     safe_extra_fields = (
-        "request_id",
+        "event",
+        "http_method",
+        "http_route",
+        "http_status_code",
+        "duration_ms",
         "event_id",
         "event_type",
         "stream_id",
@@ -60,14 +66,20 @@ class JsonRedactingFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         payload = {
             "timestamp": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-            "level": record.levelname,
+            "level": record.levelname.lower(),
+            "schema_version": "1.0.0",
             "logger": record.name,
             "message": redact_text(record.getMessage()),
+            "resource": {"service.name": "diddicomms"},
         }
+        request_id = getattr(record, "request_id", None) or current_request_id()
+        if request_id:
+            payload["request_id"] = redact_text(str(request_id))
         for field in self.safe_extra_fields:
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = redact_text(str(value))
+        payload.setdefault("event", record.getMessage()[:128])
         try:
             from opentelemetry import trace
 
