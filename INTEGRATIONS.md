@@ -83,7 +83,7 @@ DiddiFiles and DiddiPay are listed in the manifest as `proposed`. There is no cl
 ### Events consumed
 | Stream / topic | Event | From (repo) | Handler (file) |
 |---|---|---|---|
-| `diddisupport.events` (`SUPPORT_EVENTS_STREAM`), group `diddicomms` (`SUPPORT_EVENTS_CONSUMER_GROUP`) | `support.case.message.created[.v1]` | `diddi-support` (`src/diddi_support/infrastructure/outbox.py`) | `SupportEventHandler` in `app_base/modules/events/consumer.py` |
+| `diddisupport.events` (`SUPPORT_EVENTS_STREAM`), group `diddicomms` (`SUPPORT_EVENTS_CONSUMER_GROUP`) | `support.case.message.created[.v1]` | `diddi-support` (`src/diddi_support/infrastructure/outbox.py`) | `SupportEventHandler` in `app_base/modules/events/consumer.py`. Optional envelope keys `request_id`, `traceparent`, `tracestate` (ticket 201) are bound/continued while the event is projected (`app_base/core/event_context.py`); absent or invalid = ignored. |
 | same | `support.case.updated[.v1]`, `support.case.assigned[.v1]`, `support.case.resolved[.v1]` | `diddi-support` | same |
 | `diddisend.events` (`DIDDISEND_EVENTS_STREAM`), group `diddicomms-delivery` (`DIDDISEND_EVENTS_CONSUMER_GROUP`) | `delivery.offer_created`, `delivery.status_changed`, `delivery.failed`, `delivery.retry_pending`, `delivery.payment_required` | `diddi-send` (`app/modules/delivery/infra/redis_outbox_publisher.py`) | `DiddiSendDeliveryEventHandler` in the same file |
 
