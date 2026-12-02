@@ -1,6 +1,6 @@
 # DiddiFood Integration
 
-**Status:** `proposed` for task communication and Support context.
+**Status:** `partial` for task communication (Food route written, not deployed; ticket 104). Support context stays `proposed`.
 
 ## Status Correction
 
@@ -27,7 +27,24 @@ The DiddiComms caller requires audience `diddifood`, subject
 `service:diddicomms`, and scope `diddifood:comms-task:read`. The Support caller
 uses `service:diddisupport` and `diddifood:support-context:read`.
 
-## Participant And State Decisions Required
+## Task Context As Agreed (ticket 104)
+
+Roles: `customer`, then every active restaurant staff member as `restaurant`.
+No courier (courier chat is the DiddiSend `delivery` task). No phone numbers;
+`calling_allowed` is always false for now.
+
+| Order state | Messaging | Calling |
+|---|---|---|
+| `placed`, `preparing`, `ready`, `picked_up` | allowed | denied |
+| `delivered` | until `closes_at` (`delivered_at + 60 min`) | denied |
+| `rejected`, `cancelled` | denied | denied |
+
+`version` is the milliseconds of the order's last update. Deployment needs a
+`diddifood` entry in `OWNER_SERVICE_RESOLVERS_JSON` (audience `diddifood`, scope
+`diddifood:comms-task:read`, client id `diddicomms-staging-diddifood`); the
+secret is set in the Portainer env, not in the repo.
+
+## Participant And State Decisions (original, superseded above)
 
 The task projection may include `customer`, `restaurant`, and `courier` roles,
 but DiddiFood must define whether restaurant communication is direct, mediated,

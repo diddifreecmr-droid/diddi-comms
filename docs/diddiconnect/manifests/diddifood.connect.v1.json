@@ -18,22 +18,23 @@
   "task_contexts": [
     {
       "task_type": "food_order",
-      "status": "proposed",
+      "status": "partial",
       "method": "GET",
       "path": "/internal/v1/comms/tasks/{task_type}/{task_id}",
       "response_schema": "diddiconnect.task-context.v1",
       "caller": "diddicomms",
       "required_scope": "diddifood:comms-task:read",
-      "participant_roles": ["customer", "restaurant", "courier"],
-      "phone_numbers": "call_attempt_only",
+      "participant_roles": ["customer", "restaurant"],
+      "phone_numbers": "prohibited",
       "completed_grace_config": null,
       "state_policies": [
-        {
-          "state": "owner_defined",
-          "messaging": "denied",
-          "calling": "denied",
-          "notes": "Draft placeholder. DiddiFood must replace this with every order state before promotion to implemented."
-        }
+        {"state": "placed", "messaging": "allowed", "calling": "denied"},
+        {"state": "preparing", "messaging": "allowed", "calling": "denied"},
+        {"state": "ready", "messaging": "allowed", "calling": "denied"},
+        {"state": "picked_up", "messaging": "allowed", "calling": "denied"},
+        {"state": "delivered", "messaging": "until_closes_at", "calling": "denied"},
+        {"state": "rejected", "messaging": "denied", "calling": "denied"},
+        {"state": "cancelled", "messaging": "denied", "calling": "denied"}
       ]
     }
   ],
@@ -63,7 +64,7 @@
       "audience": "diddifood",
       "caller_subject": "service:diddicomms",
       "scopes": ["diddifood:comms-task:read"],
-      "blocking_reason": "The order task-context endpoint is not implemented."
+      "blocking_reason": "Food route written but not committed or deployed; DiddiComms resolver entry and auth scope (ticket 105) pending."
     },
     {
       "peer_module": "diddi-support",
