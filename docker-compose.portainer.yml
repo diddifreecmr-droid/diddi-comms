@@ -5,6 +5,8 @@ services:
       POSTGRES_DB: ${DIDDICOMMS_POSTGRES_DB:-diddicomms}
       POSTGRES_USER: ${DIDDICOMMS_POSTGRES_USER:-diddicomms}
       POSTGRES_PASSWORD: ${DIDDICOMMS_POSTGRES_PASSWORD:-change-me}
+    networks:
+      default:
     volumes:
       - diddicomms-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -23,6 +25,8 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - diddicomms-redis:/data
+    networks:
+      default:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
@@ -85,8 +89,13 @@ services:
       RATE_LIMIT_DEBUG_DETAILS: ${RATE_LIMIT_DEBUG_DETAILS:-false}
       EVENTS_STREAM_MAXLEN: ${EVENTS_STREAM_MAXLEN:-100000}
       EVENTS_DLQ_STREAM_MAXLEN: ${EVENTS_DLQ_STREAM_MAXLEN:-10000}
-    ports:
-      - "${DIDDICOMMS_API_PORT:-8040}:8040"
+    # ports:
+    #   - "${DIDDICOMMS_API_PORT:-8040}:8040"
+    networks:
+      default: 
+      nginx-proxy-manager_default:
+        aliases:
+          - diddicomms-api
     depends_on:
       postgres:
         condition: service_healthy
@@ -106,8 +115,8 @@ services:
       ALEMBIC_DATABASE_URL: postgresql+psycopg://${DIDDICOMMS_POSTGRES_USER:-diddicomms}:${DIDDICOMMS_POSTGRES_PASSWORD:-change-me}@postgres:5432/${DIDDICOMMS_POSTGRES_DB:-diddicomms}
       REDIS_URL: redis://redis:6379/0
       REDIS_KEY_PREFIX: diddicomms
-      SUPPORT_EVENTS_REDIS_URL: ${SUPPORT_EVENTS_REDIS_URL:-redis://host.docker.internal:16382/0}
-      DIDDISEND_EVENTS_REDIS_URL: ${DIDDISEND_EVENTS_REDIS_URL:-redis://host.docker.internal:16382/0}
+      SUPPORT_EVENTS_REDIS_URL: ${SUPPORT_EVENTS_REDIS_URL:-redis://diddisupport-redis:6379/0}
+      DIDDISEND_EVENTS_REDIS_URL: ${DIDDISEND_EVENTS_REDIS_URL:-redis://diddisupport-redis:6379/0}
       IDENTITY_ISSUER: ${IDENTITY_ISSUER:-diddifree-id}
       IDENTITY_AUDIENCE: diddicomms
       IDENTITY_SERVICE_TOKEN_URL: ${IDENTITY_SERVICE_TOKEN_URL}
@@ -138,6 +147,10 @@ services:
       EVENT_CONSUMER_RECLAIM_IDLE_MS: ${EVENT_CONSUMER_RECLAIM_IDLE_MS:-60000}
       EVENTS_STREAM_MAXLEN: ${EVENTS_STREAM_MAXLEN:-100000}
       EVENTS_DLQ_STREAM_MAXLEN: ${EVENTS_DLQ_STREAM_MAXLEN:-10000}
+    
+    networks:
+      default:
+      diddi-support-events:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -151,10 +164,22 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.docs
-    ports:
-      - "${DIDDICOMMS_DOCS_PORT:-8041}:8000"
+    networks:
+      default:
+      nginx-proxy-manager_default:
+        aliases:
+          - diddicomms-docs
+    # ports:
+    #   - "${DIDDICOMMS_DOCS_PORT:-8041}:8000"
     restart: unless-stopped
 
 volumes:
   diddicomms-postgres:
   diddicomms-redis:
+
+networks:
+  default:
+  diddi-support-events:
+    external: true
+  nginx-proxy-manager_default:
+    external: true
