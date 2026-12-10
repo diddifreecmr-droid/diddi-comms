@@ -83,7 +83,7 @@ DiddiFiles and DiddiPay are listed in the manifest as `proposed`. There is no cl
 ### Events consumed
 | Stream / topic | Event | From (repo) | Handler (file) |
 |---|---|---|---|
-| `diddisupport.events` (`SUPPORT_EVENTS_STREAM`), group `diddicomms` (`SUPPORT_EVENTS_CONSUMER_GROUP`) | `support.case.message.created[.v1]` | `diddi-support` (`src/diddi_support/infrastructure/outbox.py`) | `SupportEventHandler` in `app_base/modules/events/consumer.py`. Optional envelope keys `request_id`, `traceparent`, `tracestate` (ticket 201) are bound/continued while the event is projected (`app_base/core/event_context.py`); absent or invalid = ignored. |
+| `diddisupport.events` (`SUPPORT_EVENTS_STREAM`), group `diddicomms` (`SUPPORT_EVENTS_CONSUMER_GROUP`) | `support.case.message.created[.v1]` | `diddi-support` (`src/diddi_support/infrastructure/outbox.py`) | `SupportEventHandler` in `app_base/modules/events/consumer.py`. Optional envelope keys `request_id`, `traceparent`, `tracestate` (ticket 201) are bound/continued while the event is projected (`app_base/core/observability/async_context.py`); absent or invalid = ignored. |
 | same | `support.case.updated[.v1]`, `support.case.assigned[.v1]`, `support.case.resolved[.v1]` | `diddi-support` | same |
 | `diddisend.events` (`DIDDISEND_EVENTS_STREAM`), group `diddicomms-delivery` (`DIDDISEND_EVENTS_CONSUMER_GROUP`) | `delivery.offer_created`, `delivery.status_changed`, `delivery.failed`, `delivery.retry_pending`, `delivery.payment_required` | `diddi-send` (`app/modules/delivery/infra/redis_outbox_publisher.py`) | `DiddiSendDeliveryEventHandler` in the same file |
 
@@ -104,7 +104,7 @@ DiddiFiles and DiddiPay are listed in the manifest as `proposed`. There is no cl
 | Phone dialer on the user's device | The call itself: the API only returns `tel:<number>` | none |
 
 ## 3. Auth between modules
-**How DiddiComms proves who it is.** It asks DiddiFreeID for a client-credentials token: `POST IDENTITY_SERVICE_TOKEN_URL`, form fields `grant_type`, `client_id`, `client_secret`, `audience`, `scope`, header `X-Client-ID`. It then sends `Authorization: Bearer <token>`, `X-Client-ID` and `X-Request-ID` (the resolver also sends `X-Correlation-ID`). Since ticket 180 every outgoing httpx call (including OpenRouter, D9) gets `X-Request-ID` from `app_base/core/outgoing.py`, and `traceparent` when tracing is on. Incoming `X-Request-ID` is validated, `X-Correlation-ID` is an alias only when it is absent; responses and crash 500s carry `X-Request-ID`. Tokens are cached in memory per scope until about 30 s before expiry (`app_base/core/service_tokens.py`).
+**How DiddiComms proves who it is.** It asks DiddiFreeID for a client-credentials token: `POST IDENTITY_SERVICE_TOKEN_URL`, form fields `grant_type`, `client_id`, `client_secret`, `audience`, `scope`, header `X-Client-ID`. It then sends `Authorization: Bearer <token>`, `X-Client-ID` and `X-Request-ID` (the resolver also sends `X-Correlation-ID`). Since ticket 180 every outgoing httpx call (including OpenRouter, D9) gets `X-Request-ID` from `app_base/core/observability/http_client.py`, and `traceparent` when tracing is on. Incoming `X-Request-ID` is validated, `X-Correlation-ID` is an alias only when it is absent; responses and crash 500s carry `X-Request-ID`. Tokens are cached in memory per scope until about 30 s before expiry (`app_base/core/service_tokens.py`).
 
 | Target | Audience | Scope requested | Where the client id and secret come from |
 |---|---|---|---|
