@@ -12,5 +12,3 @@ build/
 htmlcov/
 .coverage
 coverage.xml
-# written by uv when agents run tests; not used by this repo
-uv.lock
