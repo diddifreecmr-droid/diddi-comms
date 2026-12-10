@@ -140,6 +140,9 @@ class MessageRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
+    async def find_by_id(self, message_id: UUID) -> MessageModel | None:
+        return await self.session.get(MessageModel, message_id)
+
     async def find_by_client_message(self, *, sender_user_id: UUID, client_message_id: str) -> MessageModel | None:
         result = await self.session.execute(
             select(MessageModel).where(
@@ -238,9 +241,6 @@ class MessageDeliveryRepository:
             )
         )
         return result.scalar_one_or_none()
-
-    async def find_by_id(self, message_id: UUID) -> MessageModel | None:
-        return await self.session.get(MessageModel, message_id)
 
     def advance(self, delivery: MessageDeliveryModel, *, status: str) -> bool:
         if status not in {"delivered", "read"}:
