@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app_base.core.observability.async_context import CONTEXT_KEY, capture_context
 from app_base.modules.events.domain import OutboxEventDraft
 from app_base.modules.events.infra.models import OutboxEventModel
 
@@ -20,7 +21,8 @@ class OutboxWriter:
             event_type=draft.event_type,
             event_version=draft.event_version,
             aggregate_version=draft.aggregate_version,
-            payload=draft.payload,
+            # request id + traceparent captured now, stripped before publishing (standard 10.5)
+            payload={**draft.payload, CONTEXT_KEY: capture_context()},
             correlation_id=draft.correlation_id,
             causation_id=draft.causation_id,
         )

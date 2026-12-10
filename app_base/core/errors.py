@@ -6,6 +6,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app_base.core.metrics import increment
+from app_base.core.observability.context import get_request_id
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ class ApiError(Exception):
 async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
     if exc.status_code in {401, 403}:
         increment("diddicomms_auth_denials_total", {"code": exc.code, "status_code": exc.status_code})
-    error = {"code": exc.code, "message": exc.message, "request_id": request.state.request_id}
+    error = {"code": exc.code, "message": exc.message, "request_id": get_request_id()}
     if exc.details is not None:
         error["details"] = exc.details
     return JSONResponse(
@@ -41,30 +42,28 @@ async def api_error_handler(request: Request, exc: ApiError) -> JSONResponse:
 
 
 async def infrastructure_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("infrastructure_error", extra={"request_id": getattr(request.state, "request_id", None)})
+    logger.exception("infrastructure_error")
     return JSONResponse(
         status_code=503,
         content={
             "error": {
                 "code": "INFRASTRUCTURE_UNAVAILABLE",
                 "message": "A required dependency is temporarily unavailable.",
-                "request_id": getattr(request.state, "request_id", None),
+                "request_id": get_request_id(),
             }
         },
     )
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    request_id = getattr(request.state, "request_id", None)
-    logger.exception("unhandled_error", extra={"request_id": request_id})
+    logger.exception("unhandled_error")
     return JSONResponse(
         status_code=500,
-        headers={"X-Request-ID": request_id} if request_id else None,
         content={
             "error": {
                 "code": "INTERNAL_SERVER_ERROR",
                 "message": "An unexpected error occurred.",
-                "request_id": getattr(request.state, "request_id", None),
+                "request_id": get_request_id(),
             }
         },
     )

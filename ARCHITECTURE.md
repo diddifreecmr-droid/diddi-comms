@@ -136,12 +136,14 @@ An agent must NOT edit these without `critical_approved: yes` in the ticket (see
 `graphify query "<question>"`, `graphify explain "<Symbol>"`, `graphify path "A" "B"`.
 The graph was built from commit `6eabfc5f`. God nodes: `ApiError`, `CommunicationContext`, `ConversationRepository`, `TaskReference`, `AuditEventDraft`, `ConversationAccessPolicy`, `OutboxEventDraft`, `AuthenticatedUser`.
 
-## 10. Request correlation (ticket 180, standard section 10)
+## 10. Request correlation (tickets 180, 234; standard section 10)
+The block is the skeleton folder `app_base/core/observability/`, copied as is (only import prefixes differ; do not edit it, fix the skeleton instead).
 | Piece | Where |
 |---|---|
-| P1 incoming | `core/request_logging.py` (regex, `X-Correlation-ID` alias, replace invalid), `core/errors.py` (header on crash 500) |
-| P2 store | `core/request_context.py`: one ContextVar, bound with a token and reset in `finally` |
-| P3 logs | `core/observability.py` (ids on every line, lowercase level, `event`, `schema_version`, `resource`); access line `http.request.completed` / `.failed`; uvicorn access log off (`--no-access-log`) |
-| P4 outgoing | `core/outgoing.py` httpx event hook (allow-list goes in `should_send_ids`); used by service tokens and the AI clients; resolver and Support clients already send the id by hand |
-| P5 async | `core/event_context.py`: the outbox row stores the creating request's `traceparent` (column `outbox_events.traceparent`, migration 0011); the worker publishes it in the envelope as the parent of a PRODUCER span; consumer binds `request_id` (or `correlation_id`) and continues the trace (CONSUMER span) |
-| P6 tracing | `core/tracing.py`: ParentBased 10 % sampler when `ENVIRONMENT=production`; worker keeps the API `service.name`, `diddi.component=worker` |
+| P1 incoming, P3 access line | `observability/request_logging.py` (pure ASGI, outside the error middleware, so crash 500s carry `X-Request-ID`) |
+| P2 store | `observability/context.py` (one ContextVar) |
+| P3 logs | `observability/logging.py`; repo addition `core/log_detail.py` (`CommsLogFormatter`: safe extras, phone and body redaction) until skeleton ticket 345 |
+| P4 outgoing | `observability/http_client.py` patches httpx `send` (every client; D9 allow-list point `_propagate_to`) |
+| P5 async | `observability/async_context.py`: `OutboxWriter` stores `request_id`/`traceparent`/`tracestate` under `_ctx` in the row payload; the worker strips it with `pop_context` before publishing (envelope keys `traceparent`/`tracestate` stay); the consumer uses `processing_context` (ticket 201); `execution_context("worker_cycle")` per worker loop |
+| P6 tracing | `observability/tracing.py` (OTLP, ParentBased 10 % in production); repo addition `core/tracing.py` adds Redis and SQLAlchemy spans |
+Migration 0011 added `outbox_events.traceparent`; 0012 drops it (decision: no column, ids live in `_ctx`).

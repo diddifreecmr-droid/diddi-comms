@@ -5,9 +5,8 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID
 
 import pytest
-from opentelemetry import trace
 
-from app_base.core.request_context import current_request_id
+from app_base.core.observability.context import get_request_id
 from app_base.modules.events.consumer import InboundEvent, RedisStreamConsumer
 
 EVENT_ID = UUID("cccccccc-3333-3333-3333-cccccccccccc")
@@ -41,8 +40,7 @@ async def test_consumer_binds_ids_while_projecting_and_restores_after() -> None:
     seen: dict[str, object] = {}
 
     async def handle(session: object, event: InboundEvent) -> None:
-        seen["request_id"] = current_request_id()
-        seen["trace_id"] = format(trace.get_current_span().get_span_context().trace_id, "032x")
+        seen["request_id"] = get_request_id()
 
     session = AsyncMock()
     session.get.return_value = None
@@ -61,5 +59,10 @@ async def test_consumer_binds_ids_while_projecting_and_restores_after() -> None:
 
     assert ok is True
     assert seen["request_id"] == "req-9"
-    assert seen["trace_id"] == TRACE_ID
-    assert current_request_id() is None
+    assert get_request_id() is None
+
+
+def test_carrier_holds_only_the_ids_that_were_sent() -> None:
+    assert InboundEvent.from_stream_fields(_fields()).carrier() == {}
+    carrier = InboundEvent.from_stream_fields(_fields(request_id="req-9", traceparent=TRACEPARENT)).carrier()
+    assert carrier == {"request_id": "req-9", "traceparent": TRACEPARENT}

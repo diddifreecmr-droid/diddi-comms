@@ -7,22 +7,24 @@ from sqlalchemy.exc import SQLAlchemyError
 from app_base.core.database import database_ready, engine
 from app_base.core.errors import ApiError, api_error_handler, infrastructure_error_handler, unhandled_exception_handler
 from app_base.core.lifespan import lifespan
+from app_base.core.log_detail import install_log_detail
 from app_base.core.metrics import render_prometheus, render_shared_metrics
-from app_base.core.observability import configure_logging
+from app_base.core.observability import setup_observability
 from app_base.core.redis import redis_ready
-from app_base.core.request_logging import RequestLoggingMiddleware
 from app_base.core.security import require_metrics_token
 from app_base.core.settings import settings
-from app_base.core.tracing import configure_tracing
+from app_base.core.tracing import instrument_dependencies
 from app_base.modules.conversations.presentation.router import router as conversations_router
 from app_base.modules.platform.presentation.router import router as platform_router
 from app_base.modules.realtime.router import router as realtime_router
 
-configure_logging(settings.log_level)
-
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
-configure_tracing(app, engine, endpoint=settings.otel_exporter_otlp_endpoint, service_name=settings.app_name)
-app.add_middleware(RequestLoggingMiddleware)
+_RESOURCE = {"service.name": "diddicomms", "deployment.environment.name": settings.environment}
+setup_observability(
+    app, service_name="diddicomms", environment=settings.environment, log_level=settings.log_level
+)
+install_log_detail(_RESOURCE)
+instrument_dependencies(engine)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins(),
