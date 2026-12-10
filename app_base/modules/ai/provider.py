@@ -6,7 +6,6 @@ from typing import Any
 
 import httpx
 
-from app_base.core.outgoing import correlation_event_hooks
 from app_base.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -71,7 +70,6 @@ class OpenRouterClient:
             base_url=settings.openrouter_base_url.rstrip("/"),
             timeout=30.0,
             transport=self.transport,
-            event_hooks=correlation_event_hooks(),
         ) as client:
             response = await client.post("/chat/completions", json=payload, headers=headers)
             response.raise_for_status()

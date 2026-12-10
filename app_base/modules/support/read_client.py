@@ -10,7 +10,7 @@ import httpx
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from app_base.core.errors import ApiError
-from app_base.core.request_context import current_request_id
+from app_base.core.observability.context import get_request_id
 from app_base.core.service_tokens import ServiceTokenClient
 
 
@@ -370,7 +370,7 @@ class DiddiSupportReadClient:
         return {
             "Authorization": f"Bearer {token}",
             "X-Client-ID": self.config.client_id,
-            "X-Request-ID": request_id or current_request_id() or str(uuid4()),
+            "X-Request-ID": request_id or get_request_id() or str(uuid4()),
         }
 
 

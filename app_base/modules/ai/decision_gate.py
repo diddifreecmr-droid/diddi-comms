@@ -6,7 +6,6 @@ from typing import Any
 
 import httpx
 
-from app_base.core.outgoing import correlation_event_hooks
 from app_base.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -97,7 +96,6 @@ class JevDecisionGate:
                 base_url=settings.openrouter_base_url.rstrip("/"),
                 timeout=settings.jev_timeout_seconds,
                 transport=self.transport,
-                event_hooks=correlation_event_hooks(),
             ) as client:
                 response = await client.post(
                     "../alpha/decisions",

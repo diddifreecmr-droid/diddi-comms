@@ -3,9 +3,9 @@ import logging
 
 import pytest
 
+from app_base.core.log_detail import CommsLogFormatter, redact_text
 from app_base.core.metrics import increment, render_prometheus, reset_metrics, set_gauge
-from app_base.core.observability import JsonRedactingFormatter, redact_text
-from app_base.core.tracing import _trace_endpoint
+from app_base.core.observability.context import bind_request_id, reset_request_id
 
 
 def test_redaction_removes_tokens_phone_numbers_and_sensitive_values() -> None:
@@ -29,14 +29,26 @@ def test_json_formatter_keeps_only_safe_structured_context() -> None:
         args=(),
         exc_info=None,
     )
-    record.request_id = "request-1"
     record.body = "must-not-appear"
-
-    payload = json.loads(JsonRedactingFormatter().format(record))
+    record.conversation_id = "conv-1"
+    token = bind_request_id("request-1")  # the id comes from the context, not from `extra=`
+    try:
+        payload = json.loads(CommsLogFormatter({"service.name": "diddicomms"}).format(record))
+    finally:
+        reset_request_id(token)
 
     assert payload["request_id"] == "request-1"
     assert "token-value" not in payload["message"]
-    assert "body" not in payload
+    assert "body" not in json.dumps(payload["attributes"])
+    assert payload["attributes"]["conversation_id"] == "conv-1"  # this repo's safe extra is kept
+
+
+def test_phone_numbers_are_redacted_in_the_message() -> None:
+    record = logging.LogRecord("diddicomms.test", logging.INFO, __file__, 1, "called +237600000001", (), None)
+
+    payload = json.loads(CommsLogFormatter({"service.name": "diddicomms"}).format(record))
+
+    assert "+237600000001" not in payload["message"]
 
 
 def test_json_formatter_includes_redacted_exception_details() -> None:
@@ -54,11 +66,11 @@ def test_json_formatter_includes_redacted_exception_details() -> None:
         )
         record.worker_phase = "ensure_support_group"
 
-    payload = json.loads(JsonRedactingFormatter().format(record))
+    payload = json.loads(CommsLogFormatter({"service.name": "diddicomms"}).format(record))
 
-    assert payload["worker_phase"] == "ensure_support_group"
-    assert payload["exception_type"] == "ConnectionError"
-    assert "client_secret=secret" not in payload["exception"]
+    assert payload["attributes"]["worker_phase"] == "ensure_support_group"
+    assert payload["attributes"]["error.type"] == "ConnectionError"
+    assert "client_secret=secret" not in payload["attributes"]["error.message"]
 
 
 def test_prometheus_renderer_distinguishes_counters_and_gauges() -> None:
@@ -81,7 +93,3 @@ def test_metric_name_cannot_change_type() -> None:
     with pytest.raises(ValueError, match="already registered"):
         set_gauge("test_collision", 1)
 
-
-def test_otlp_base_endpoint_gets_trace_path() -> None:
-    assert _trace_endpoint("http://collector:4318") == "http://collector:4318/v1/traces"
-    assert _trace_endpoint("http://collector:4318/v1/traces") == "http://collector:4318/v1/traces"

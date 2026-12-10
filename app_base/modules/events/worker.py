@@ -4,7 +4,6 @@ import asyncio
 import logging
 import time
 from contextlib import suppress
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from redis.asyncio import Redis
@@ -12,12 +11,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app_base.core.database import async_session_factory, engine
-from app_base.core.event_context import published_event_context
+from app_base.core.log_detail import install_log_detail
 from app_base.core.metrics import shared_increment, shared_set_gauge
-from app_base.core.observability import configure_logging
+from app_base.core.observability import setup_observability
+from app_base.core.observability.async_context import execution_context, pop_context, processing_context
 from app_base.core.redis import create_diddisend_events_redis, create_redis, create_support_events_redis
 from app_base.core.settings import settings
-from app_base.core.tracing import configure_worker_tracing
+from app_base.core.tracing import instrument_dependencies
 from app_base.modules.events.consumer import DiddiSendDeliveryEventHandler, RedisStreamConsumer
 from app_base.modules.events.infra.models import OutboxEventModel
 from app_base.modules.events.infra.redis_streams import RedisStreamPublisher, StreamEvent
@@ -41,17 +41,9 @@ class OutboxDispatcher:
                     await session.rollback()
                     break
                 try:
-                    with published_event_context(
-                        request_id=event.correlation_id,
-                        span_name=f"publish {event.event_type}",
-                        parent_traceparent=event.traceparent,
-                    ) as carrier:
-                        stream_event = replace(
-                            self._stream_event(event),
-                            traceparent=carrier.get("traceparent"),
-                            tracestate=carrier.get("tracestate"),
-                        )
-                        stream_id = await self.publisher.publish(stream_event)
+                    _, carrier = pop_context(event.payload)
+                    with processing_context(carrier, attempt=int(event.attempts or 0) + 1):
+                        stream_id = await self.publisher.publish(self._stream_event(event))
                 except Exception as exc:
                     await self._record_failure(session, event, exc)
                     await session.commit()
@@ -115,28 +107,34 @@ class OutboxDispatcher:
 
     @staticmethod
     def _stream_event(event: OutboxEventModel) -> StreamEvent:
+        payload, carrier = pop_context(event.payload)  # `_ctx` never leaves the service
         return StreamEvent(
             event_id=event.id,
             event_type=event.event_type,
             aggregate_type=event.aggregate_type,
             aggregate_id=event.aggregate_id,
-            payload=event.payload,
+            payload=payload,
             event_version=event.event_version,
             aggregate_version=event.aggregate_version,
             correlation_id=event.correlation_id,
             causation_id=event.causation_id,
+            traceparent=carrier.get("traceparent"),
+            tracestate=carrier.get("tracestate"),
             occurred_at=event.created_at or datetime.now(UTC),
         )
 
 
 async def run_worker() -> None:
-    configure_logging(settings.log_level)
-    logger.info("worker_started")
-    configure_worker_tracing(
-        engine,
-        endpoint=settings.otel_exporter_otlp_endpoint,
-        service_name=settings.app_name,
+    setup_observability(
+        None,
+        service_name="diddicomms",
+        environment=settings.environment,
+        component="worker",
+        log_level=settings.log_level,
     )
+    install_log_detail({"service.name": "diddicomms", "service.component": "worker"})
+    instrument_dependencies(engine)
+    logger.info("worker_started")
     local_redis = create_redis()
     support_events_redis = create_support_events_redis()
     diddisend_events_redis = create_diddisend_events_redis()
@@ -163,74 +161,77 @@ async def run_worker() -> None:
         last_metrics_refresh = 0.0
         phase = "startup"
         while True:
-            try:
-                phase = "ensure_support_group"
-                if not group_ready:
-                    await consumer.ensure_group()
-                    group_ready = True
-                phase = "ensure_diddisend_group"
-                if not diddisend_group_ready:
-                    await diddisend_consumer.ensure_group()
-                    diddisend_group_ready = True
-                phase = "dispatch_outbox"
-                processed = await dispatcher.dispatch_once()
-                phase = "consume_support_events"
-                consumed = await consumer.read_once(block_ms=1000)
-                phase = "consume_diddisend_events"
-                consumed += await diddisend_consumer.read_once(block_ms=1000)
-                loops += 1
-                if loops % 60 == 0:
-                    phase = "reclaim_support_events"
-                    consumed += await consumer.reclaim_once()
-                    phase = "reclaim_diddisend_events"
-                    consumed += await diddisend_consumer.reclaim_once()
-                now = time.monotonic()
-                if now - last_metrics_refresh >= settings.worker_metrics_refresh_seconds:
-                    phase = "refresh_outbox_metrics"
-                    await dispatcher.refresh_metrics()
-                    phase = "refresh_support_metrics"
-                    await consumer.refresh_metrics()
-                    phase = "refresh_diddisend_metrics"
-                    await diddisend_consumer.refresh_metrics()
-                    phase = "publish_worker_metrics"
+            with execution_context("worker_cycle"):
+                try:
+                    phase = "ensure_support_group"
+                    if not group_ready:
+                        await consumer.ensure_group()
+                        group_ready = True
+                    phase = "ensure_diddisend_group"
+                    if not diddisend_group_ready:
+                        await diddisend_consumer.ensure_group()
+                        diddisend_group_ready = True
+                    phase = "dispatch_outbox"
+                    processed = await dispatcher.dispatch_once()
+                    phase = "consume_support_events"
+                    consumed = await consumer.read_once(block_ms=1000)
+                    phase = "consume_diddisend_events"
+                    consumed += await diddisend_consumer.read_once(block_ms=1000)
+                    loops += 1
+                    if loops % 60 == 0:
+                        phase = "reclaim_support_events"
+                        consumed += await consumer.reclaim_once()
+                        phase = "reclaim_diddisend_events"
+                        consumed += await diddisend_consumer.reclaim_once()
+                    now = time.monotonic()
+                    if now - last_metrics_refresh >= settings.worker_metrics_refresh_seconds:
+                        phase = "refresh_outbox_metrics"
+                        await dispatcher.refresh_metrics()
+                        phase = "refresh_support_metrics"
+                        await consumer.refresh_metrics()
+                        phase = "refresh_diddisend_metrics"
+                        await diddisend_consumer.refresh_metrics()
+                        phase = "publish_worker_metrics"
+                        await shared_set_gauge(
+                            local_redis,
+                            settings.redis_key("metrics:worker"),
+                            "diddicomms_worker_last_success_unixtime",
+                            time.time(),
+                        )
+                        logger.info(
+                            "worker_heartbeat", extra={"processed_count": processed, "consumed_count": consumed}
+                        )
+                        last_metrics_refresh = now
+                    consecutive_failures = 0
                     await shared_set_gauge(
-                        local_redis,
-                        settings.redis_key("metrics:worker"),
-                        "diddicomms_worker_last_success_unixtime",
-                        time.time(),
+                        local_redis, settings.redis_key("metrics:worker"), "diddicomms_worker_consecutive_failures", 0
                     )
-                    logger.info("worker_heartbeat", extra={"processed_count": processed, "consumed_count": consumed})
-                    last_metrics_refresh = now
-                consecutive_failures = 0
-                await shared_set_gauge(
-                    local_redis, settings.redis_key("metrics:worker"), "diddicomms_worker_consecutive_failures", 0
-                )
-                if processed == 0 and consumed == 0:
-                    await asyncio.sleep(0.1)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                consecutive_failures += 1
-                group_ready = False
-                diddisend_group_ready = False
-                with suppress(Exception):
-                    await shared_set_gauge(
-                        local_redis,
-                        settings.redis_key("metrics:worker"),
-                        "diddicomms_worker_consecutive_failures",
-                        consecutive_failures,
+                    if processed == 0 and consumed == 0:
+                        await asyncio.sleep(0.1)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    consecutive_failures += 1
+                    group_ready = False
+                    diddisend_group_ready = False
+                    with suppress(Exception):
+                        await shared_set_gauge(
+                            local_redis,
+                            settings.redis_key("metrics:worker"),
+                            "diddicomms_worker_consecutive_failures",
+                            consecutive_failures,
+                        )
+                    delay = min(2 ** min(consecutive_failures - 1, 10), settings.worker_retry_max_seconds)
+                    logger.error(
+                        "worker_loop_failed",
+                        exc_info=exc,
+                        extra={
+                            "failure_type": type(exc).__name__,
+                            "retry_seconds": delay,
+                            "worker_phase": phase,
+                        },
                     )
-                delay = min(2 ** min(consecutive_failures - 1, 10), settings.worker_retry_max_seconds)
-                logger.error(
-                    "worker_loop_failed",
-                    exc_info=exc,
-                    extra={
-                        "failure_type": type(exc).__name__,
-                        "retry_seconds": delay,
-                        "worker_phase": phase,
-                    },
-                )
-                await asyncio.sleep(delay)
+                    await asyncio.sleep(delay)
     finally:
         await support_events_redis.aclose()
         await diddisend_events_redis.aclose()

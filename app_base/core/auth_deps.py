@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import Depends, Header
 
 from app_base.core.errors import ApiError
-from app_base.core.request_context import valid_request_id
+from app_base.core.observability.context import valid_request_id
 from app_base.core.security import FreeIDTokenVerifier
 
 

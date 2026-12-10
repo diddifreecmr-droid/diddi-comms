@@ -200,7 +200,7 @@ async def _process(session: AsyncSession, conversation_id: UUID, source_message_
             extra={
                 "conversation_id": str(conversation_id),
                 "source_message_id": str(source_message_id),
-                "route": decision.route,
+                "ai_route": decision.route,
                 "category": decision.category,
                 "confidence": decision.confidence,
                 "human_required": decision.human_required,

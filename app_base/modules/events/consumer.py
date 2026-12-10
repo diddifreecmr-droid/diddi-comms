@@ -12,8 +12,8 @@ from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app_base.core.event_context import consumed_event_context
 from app_base.core.metrics import increment, shared_increment, shared_set_gauge
+from app_base.core.observability.async_context import processing_context
 from app_base.core.settings import settings
 from app_base.modules.audit.application import AuditEventDraft, AuditRecorder
 from app_base.modules.conversations.domain import ConversationState
@@ -36,6 +36,11 @@ class InboundEvent:
     request_id: str | None = None
     traceparent: str | None = None
     tracestate: str | None = None
+
+    def carrier(self) -> dict[str, str]:
+        """Ids sent by the producer (ticket 201), for `processing_context`. Empty when absent."""
+        values = {"request_id": self.request_id, "traceparent": self.traceparent, "tracestate": self.tracestate}
+        return {key: value for key, value in values.items() if value}
 
     @classmethod
     def from_stream_fields(cls, fields: dict[str, str]) -> InboundEvent:
@@ -280,12 +285,7 @@ class RedisStreamConsumer:
     async def _process_entry(self, stream_id: str, fields: dict[str, str]) -> bool:
         try:
             event = InboundEvent.from_stream_fields(fields)
-            with consumed_event_context(
-                request_id=event.request_id,
-                traceparent=event.traceparent,
-                tracestate=event.tracestate,
-                span_name=f"consume {event.event_type}",
-            ):
+            with processing_context(event.carrier()):
                 async with self.session_factory() as session:
                     already_processed = await session.get(
                         ProcessedEventModel,

@@ -6,7 +6,7 @@ from uuid import UUID
 import httpx
 
 from app_base.core.errors import ApiError
-from app_base.core.request_context import current_request_id
+from app_base.core.observability.context import get_request_id
 from app_base.core.service_tokens import ServiceTokenClient
 from app_base.modules.context.domain import CommunicationContext, ExternalName, TaskReference
 
@@ -37,7 +37,7 @@ class ContextResolverClient:
             "Authorization": f"Bearer {token}",
             "X-Client-ID": self.config.service_token_client.client_id,
         }
-        request_id = current_request_id()
+        request_id = get_request_id()
         if request_id:
             headers["X-Request-ID"] = request_id
             headers["X-Correlation-ID"] = request_id

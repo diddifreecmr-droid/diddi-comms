@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app_base.core.database import ping_db
+from app_base.core.observability import shutdown_observability
 from app_base.core.redis import create_redis, ping_redis
 
 
@@ -19,4 +20,5 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await redis.aclose()
+        shutdown_observability()
 
