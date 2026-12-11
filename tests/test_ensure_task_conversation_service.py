@@ -33,6 +33,10 @@ class FakeSession:
     def __init__(self, existing=None) -> None:
         self.existing = existing
         self.added: list[object] = []
+        self.commits = 0
+
+    async def commit(self) -> None:
+        self.commits += 1
 
     async def execute(self, _statement):
         return FakeScalarResult(self.existing)
@@ -82,14 +86,19 @@ async def test_ensure_returns_existing_conversation() -> None:
 
 
 @pytest.mark.asyncio
-async def test_ensure_denies_outsider() -> None:
-    service = EnsureTaskConversationService(FakeSession(), resolver_factory=lambda owner: FakeResolver())  # type: ignore[arg-type]
+async def test_ensure_denies_outsider_and_keeps_the_denial_audit_row() -> None:
+    session = FakeSession()
+    service = EnsureTaskConversationService(session, resolver_factory=lambda owner: FakeResolver())  # type: ignore[arg-type]
 
     with pytest.raises(PermissionError, match="ACTOR_NOT_TASK_PARTICIPANT"):
         await service.ensure(
             task=TaskReference(owner_service="diddigo", task_type="ride", task_id=TASK_ID),
             actor_user_id=OUTSIDER_ID,
         )
+
+    # the "denied" audit row was added and committed before the error (ticket 461)
+    assert session.commits == 1
+    assert [getattr(item, "outcome", None) for item in session.added] == ["denied"]
 
 
 def _context() -> CommunicationContext:

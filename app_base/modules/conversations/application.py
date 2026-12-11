@@ -35,6 +35,13 @@ from app_base.modules.support.read_client import DiddiSupportReadClient
 logger = logging.getLogger(__name__)
 
 
+async def _keep_denial(session: AsyncSession) -> None:
+    """Commit the "denied" audit row now. The request then ends in an error and its session is
+    rolled back, which used to erase every denial (ticket 461: 0 denied rows ever). Called only
+    in the denied branch, before any business change is made."""
+    await session.commit()
+
+
 def _log_denied(
     action: str, reason_code: str, *, owner_service: str, task_type: str, conversation_id: object = None
 ) -> None:
@@ -140,6 +147,7 @@ class EnsureTaskConversationService:
                 )
             )
             _log_denied("open", decision.reason_code, owner_service=task.owner_service, task_type=task.task_type)
+            await _keep_denial(self.session)
             raise PermissionError(decision.reason_code)
 
         existing = await self.conversations.find_by_task(context.task)
@@ -396,6 +404,7 @@ class SendMessageService:
                         idempotency_key=idempotency_key,
                     )
                 )
+                await _keep_denial(self.session)
                 raise PermissionError("ACTOR_NOT_SUPPORT_PARTICIPANT")
             case = await SupportCaseRepository(self.session).find_by_conversation(conversation.id)
             if case is None:
@@ -488,6 +497,7 @@ class SendMessageService:
                 task_type=task.task_type,
                 conversation_id=conversation.id,
             )
+            await _keep_denial(self.session)
             raise PermissionError(decision.reason_code)
 
         if existing is not None:

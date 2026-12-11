@@ -164,6 +164,7 @@ class CreateCallAttemptService:
                     idempotency_key=idempotency_key,
                 )
             )
+            await self.session.commit()  # keep the denial audit row (ticket 461)
             raise PermissionError(decision.reason_code)
 
         target = next(
