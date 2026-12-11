@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -30,6 +31,22 @@ from app_base.modules.events.application import OutboxWriter
 from app_base.modules.events.domain import OutboxEventDraft
 from app_base.modules.support.factory import diddisupport_read_client
 from app_base.modules.support.read_client import DiddiSupportReadClient
+
+logger = logging.getLogger(__name__)
+
+
+def _log_denied(
+    action: str, reason_code: str, *, owner_service: str, task_type: str, conversation_id: object = None
+) -> None:
+    """Denials are rolled back with their audit row (the request ends in an error), so a log
+    line is the only trace (ticket 461). Ids and codes only, no names, phones or bodies."""
+    logger.warning(
+        "task_access_denied",
+        extra={
+            "reason": f"{action}:{reason_code}:{owner_service}/{task_type}",
+            "conversation_id": str(conversation_id) if conversation_id else None,
+        },
+    )
 
 
 class TaskResolver(Protocol):
@@ -122,6 +139,7 @@ class EnsureTaskConversationService:
                     safe_metadata={"owner_service": task.owner_service, "task_type": task.task_type},
                 )
             )
+            _log_denied("open", decision.reason_code, owner_service=task.owner_service, task_type=task.task_type)
             raise PermissionError(decision.reason_code)
 
         existing = await self.conversations.find_by_task(context.task)
@@ -462,6 +480,13 @@ class SendMessageService:
                     idempotency_key=idempotency_key,
                     safe_metadata={"owner_service": task.owner_service, "task_type": task.task_type},
                 )
+            )
+            _log_denied(
+                "message",
+                decision.reason_code,
+                owner_service=task.owner_service,
+                task_type=task.task_type,
+                conversation_id=conversation.id,
             )
             raise PermissionError(decision.reason_code)
 
