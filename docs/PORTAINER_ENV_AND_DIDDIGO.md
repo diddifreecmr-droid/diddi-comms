@@ -73,6 +73,28 @@ The matching DiddiFreeID service client must be active:
 - Allowed audience: `diddigo`
 - Allowed scope: `diddigo:comms-task:read`
 
+## DiddiSend Resolver Entry
+
+Without this entry, opening a delivery chat or a delivery support case answers
+`503 CONTEXT_RESOLVER_NOT_CONFIGURED` (ticket 460). Add it next to `diddigo`:
+
+```json
+{
+  "diddisend": {
+    "base_url": "https://diddisend-api-staging.diddifree.com",
+    "client_id": "diddicomms-staging-diddisend",
+    "client_secret": "<stored only in Portainer>",
+    "audience": "diddisend",
+    "scope": "diddisend:comms:delivery-context:read"
+  }
+}
+```
+
+The scope is the one DiddiSend checks (`diddi-send` `diddisend_comms_context_scope`).
+The matching DiddiFreeID service client (service `diddicomms`, audience `diddisend`,
+that scope) must be active before the entry is used. The base URL is in
+`coord/STAGING_URLS.md`.
+
 ## DiddiFood Resolver Entry
 
 Add a `diddifood` entry next to `diddigo` in `OWNER_SERVICE_RESOLVERS_JSON`

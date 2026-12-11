@@ -63,7 +63,7 @@
       "audience": "diddisend",
       "caller_subject": "service:diddicomms",
       "scopes": ["diddisend:comms-task:read"],
-      "blocking_reason": "The delivery task-context endpoint is not implemented."
+      "blocking_reason": "DiddiSend exposes the route (diddi-send INTEGRATIONS.md); the diddisend entry with its secret is not set in the deployed DiddiComms env (ticket 460)."
     },
     {
       "peer_module": "diddi-support",
