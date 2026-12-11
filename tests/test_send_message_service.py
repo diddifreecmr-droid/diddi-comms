@@ -95,6 +95,30 @@ async def test_send_message_denies_outsider() -> None:
 
 
 @pytest.mark.asyncio
+async def test_denied_send_leaves_a_log_line_because_the_audit_row_is_rolled_back(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Ticket 461: a participant-looking user got 404 and nothing recorded why."""
+    service = SendMessageService(
+        FakeSession(conversation=_conversation()),
+        resolver_factory=lambda owner: FakeResolver(_context()),
+    )  # type: ignore[arg-type]
+
+    with caplog.at_level("WARNING"), pytest.raises(PermissionError):
+        await service.send(
+            conversation_id=CONVERSATION_ID,
+            actor_user_id=OUTSIDER_ID,
+            client_message_id="client-1",
+            body="Hello",
+        )
+
+    denied = [r for r in caplog.records if r.getMessage() == "task_access_denied"]
+    assert len(denied) == 1
+    assert "ACTOR_NOT_TASK_PARTICIPANT" in denied[0].reason
+    assert "Hello" not in denied[0].reason  # codes and ids only
+
+
+@pytest.mark.asyncio
 async def test_send_message_rejects_empty_body() -> None:
     service = SendMessageService(FakeSession(), resolver_factory=lambda owner: FakeResolver(_context()))  # type: ignore[arg-type]
 
