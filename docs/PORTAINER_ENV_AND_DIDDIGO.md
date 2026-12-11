@@ -85,14 +85,18 @@ Without this entry, opening a delivery chat or a delivery support case answers
     "client_id": "diddicomms-staging-diddisend",
     "client_secret": "<stored only in Portainer>",
     "audience": "diddisend",
-    "scope": "diddisend:comms:delivery-context:read"
+    "scope": "diddisend:comms-task:read"
   }
 }
 ```
 
-The scope is the one DiddiSend checks (`diddi-send` `diddisend_comms_context_scope`).
+The scope name follows the DiddiConnect standard (`<module>:comms-task:read`, human
+decision 2026-12-11). **DiddiSend currently checks `diddisend:comms:delivery-context:read`**
+(its `diddisend_comms_context_scope`): until DiddiSend accepts `comms-task:read`, the call
+is refused. This is the open point of ticket 460.
+
 The matching DiddiFreeID service client (service `diddicomms`, audience `diddisend`,
-that scope) must be active before the entry is used. The base URL is in
+scope `diddisend:comms-task:read`) must be active before the entry is used. The base URL is in
 `coord/STAGING_URLS.md`.
 
 ## DiddiFood Resolver Entry
