@@ -13,17 +13,23 @@ from app_base.core.observability import setup_observability
 from app_base.core.redis import redis_ready
 from app_base.core.security import require_metrics_token
 from app_base.core.settings import settings
+from app_base.core.telemetry import apply_identity, start_otlp_logs
 from app_base.core.tracing import instrument_dependencies
 from app_base.modules.conversations.presentation.router import router as conversations_router
 from app_base.modules.platform.presentation.router import router as platform_router
 from app_base.modules.realtime.router import router as realtime_router
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
-_RESOURCE = {"service.name": "diddicomms", "deployment.environment.name": settings.environment}
+_RESOURCE = apply_identity("api", settings.environment)
 setup_observability(
-    app, service_name="diddicomms", environment=settings.environment, log_level=settings.log_level
+    app,
+    service_name="diddicomms",
+    environment=settings.environment,
+    version=_RESOURCE["service.version"],
+    log_level=settings.log_level,
 )
 install_log_detail(_RESOURCE)
+start_otlp_logs(_RESOURCE)
 instrument_dependencies(engine)
 app.add_middleware(
     CORSMiddleware,

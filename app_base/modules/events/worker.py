@@ -17,6 +17,7 @@ from app_base.core.observability import setup_observability
 from app_base.core.observability.async_context import execution_context, pop_context, processing_context
 from app_base.core.redis import create_diddisend_events_redis, create_redis, create_support_events_redis
 from app_base.core.settings import settings
+from app_base.core.telemetry import apply_identity, start_otlp_logs, stop_otlp_logs
 from app_base.core.tracing import instrument_dependencies
 from app_base.modules.events.consumer import DiddiSendDeliveryEventHandler, RedisStreamConsumer
 from app_base.modules.events.infra.models import OutboxEventModel
@@ -125,14 +126,17 @@ class OutboxDispatcher:
 
 
 async def run_worker() -> None:
+    resource = apply_identity("worker", settings.environment)
     setup_observability(
         None,
         service_name="diddicomms",
         environment=settings.environment,
+        version=resource["service.version"],
         component="worker",
         log_level=settings.log_level,
     )
-    install_log_detail({"service.name": "diddicomms", "service.component": "worker"})
+    install_log_detail(resource)
+    start_otlp_logs(resource)
     instrument_dependencies(engine)
     logger.info("worker_started")
     local_redis = create_redis()
@@ -236,6 +240,7 @@ async def run_worker() -> None:
         await support_events_redis.aclose()
         await diddisend_events_redis.aclose()
         await local_redis.aclose()
+        stop_otlp_logs()
 
 
 if __name__ == "__main__":
