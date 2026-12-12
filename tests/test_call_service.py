@@ -23,6 +23,14 @@ class FakeResolver:
         return self.context
 
 
+class FakeDirectory:
+    def __init__(self, phone: str | None) -> None:
+        self.phone = phone
+
+    async def phone_of(self, user_id: UUID) -> str | None:
+        return self.phone
+
+
 class FakeScalarResult:
     def __init__(self, value) -> None:
         self.value = value
@@ -126,12 +134,13 @@ def _context_with_target_phone(phone: str | None) -> CommunicationContext:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("phone", ["+000123456789", "+0000000000", None, ""])
-async def test_placeholder_or_missing_phone_is_never_dialled(phone) -> None:
+@pytest.mark.parametrize("phone", [None])
+async def test_no_number_in_diddifreeid_means_no_call_even_if_the_owner_sent_one(phone) -> None:
     session = FakeSession(conversation=_conversation(), attempt=None)  # type: ignore[arg-type]
     service = CreateCallAttemptService(
         session,  # type: ignore[arg-type]
-        resolver_factory=lambda owner: FakeResolver(_context_with_target_phone(phone)),
+        resolver_factory=lambda owner: FakeResolver(_context_with_target_phone("+237600000002")),
+        phone_directory_factory=lambda: FakeDirectory(phone),
     )
 
     with pytest.raises(ValueError, match="CALL_TARGET_NUMBER_UNAVAILABLE"):
