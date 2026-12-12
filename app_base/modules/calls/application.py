@@ -170,9 +170,14 @@ class CreateCallAttemptService:
             (participant for participant in context.participants if participant.user_id == target_user_id),
             None,
         )
-        if target is None or not target.phone_e164:
+        if target is None or not target.phone_e164 or _is_placeholder_phone(target.phone_e164):
             raise ValueError("CALL_TARGET_NUMBER_UNAVAILABLE")
         return target.phone_e164
+
+
+def _is_placeholder_phone(phone: str) -> bool:
+    """DiddiGo stores ``+000...`` when it never got the real number (ticket 555): never dial it."""
+    return phone.strip().startswith("+000")
 
 
 class RecordCallClientResultService:

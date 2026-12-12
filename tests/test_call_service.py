@@ -103,3 +103,39 @@ def _context_without_actor() -> CommunicationContext:
             "calling_allowed": True,
         }
     )
+
+
+def _context_with_target_phone(phone: str | None) -> CommunicationContext:
+    return CommunicationContext.model_validate(
+        {
+            "task": {"owner_service": "diddigo", "task_type": "ride", "task_id": str(TASK_ID)},
+            "state": "matched",
+            "version": 2,
+            "participants": [
+                {"user_id": str(ACTOR_ID), "role": "passenger"},
+                {"user_id": str(TARGET_ID), "role": "driver", "phone_e164": phone},
+            ],
+            "messaging_allowed": True,
+            "calling_allowed": True,
+        }
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("phone", ["+000123456789", "+0000000000", None, ""])
+async def test_placeholder_or_missing_phone_is_never_dialled(phone) -> None:
+    session = FakeSession(conversation=_conversation(), attempt=None)  # type: ignore[arg-type]
+    service = CreateCallAttemptService(
+        session,  # type: ignore[arg-type]
+        resolver_factory=lambda owner: FakeResolver(_context_with_target_phone(phone)),
+    )
+
+    with pytest.raises(ValueError, match="CALL_TARGET_NUMBER_UNAVAILABLE"):
+        await service.create(
+            conversation_id=CONVERSATION_ID,
+            actor_user_id=ACTOR_ID,
+            target_user_id=TARGET_ID,
+            idempotency_key="call-2",
+        )
+
+    assert all(not isinstance(item, CallAttemptModel) for item in session.added)
