@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app_base.core.database import async_session_factory
 from app_base.core.settings import settings
 from app_base.modules.ai.decision_gate import DecisionGateError, JevDecisionGate
+from app_base.modules.ai.language import reply_text
 from app_base.modules.ai.provider import AIProviderError, OpenRouterClient
 from app_base.modules.audit.application import AuditEventDraft, AuditRecorder
 from app_base.modules.conversations.domain import ConversationState
@@ -22,7 +23,6 @@ from app_base.modules.events.domain import OutboxEventDraft
 from app_base.modules.support.factory import diddisupport_read_client
 
 logger = logging.getLogger(__name__)
-FALLBACK_REPLY = "Your message has been sent to our support team. They will review it and get back to you."
 
 
 async def process_support_ai_message(conversation_id: UUID, source_message_id: UUID) -> None:
@@ -211,7 +211,9 @@ async def _process(session: AsyncSession, conversation_id: UUID, source_message_
             "support_ai_decision_failed",
             extra={"conversation_id": str(conversation_id), "source_message_id": str(source_message_id)},
         )
-        await _send_reply(session, case.external_case_id, conversation, source, FALLBACK_REPLY, "needs_human")
+        await _send_reply(
+            session, case.external_case_id, conversation, source, reply_text("fallback", source.body), "needs_human"
+        )
         return
 
     if decision.route == "needs_human":
@@ -220,7 +222,7 @@ async def _process(session: AsyncSession, conversation_id: UUID, source_message_
             case.external_case_id,
             conversation,
             source,
-            "I can help with Diddi support questions. Your message has been sent to our support team.",
+            reply_text("needs_human", source.body),
             decision.category,
         )
         return
@@ -231,7 +233,7 @@ async def _process(session: AsyncSession, conversation_id: UUID, source_message_
             case.external_case_id,
             conversation,
             source,
-            "I can only help with Diddi support questions. Please describe the issue you are experiencing.",
+            reply_text("out_of_scope", source.body),
             decision.category,
         )
         return
@@ -276,7 +278,7 @@ async def _process(session: AsyncSession, conversation_id: UUID, source_message_
             "support_ai_completion_failed",
             extra={"conversation_id": str(conversation_id), "source_message_id": str(source_message_id)},
         )
-        body = FALLBACK_REPLY
+        body = reply_text("fallback", source.body)
         category = "needs_human"
 
     await _send_reply(session, case.external_case_id, conversation, source, body, category)
@@ -296,14 +298,16 @@ def _support_ai_system_prompt(*, case, clarification: bool) -> str:
             "You are the DiddiComms support assistant. This is a DiddiFree support conversation, not a general "
             "chatbot. Ask one concise clarifying question only when a user-provided fact is missing. "
             "Do not ask for identifiers or business context already available internally. Do not invent facts. "
-            "Do not promise an action you cannot perform.\n\n"
+            "Do not promise an action you cannot perform. Always answer in the language of the user's last "
+            "message.\n\n"
             f"Known internal context: {known_context}"
         )
     return (
         "You are the DiddiComms support assistant. Answer only about the user's DiddiFree support request. "
         "Do not act as a general chatbot. Ask concise clarifying questions only for user-provided facts that are "
         "actually missing; never ask for identifiers or business context already available internally. Do not "
-        f"invent facts.\n\nKnown internal context: {known_context}"
+        "invent facts. Always answer in the language of the user's last message.\n\n"
+        f"Known internal context: {known_context}"
     )
 
 
