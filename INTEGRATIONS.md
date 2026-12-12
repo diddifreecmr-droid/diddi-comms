@@ -2,7 +2,7 @@
 
 > Outside view: how this module talks to the other DiddiFree modules.
 > Everything in "Exposes" is a **contract**. Changing it follows the contract-change rule in `coord/PROTOCOL.md`.
-> Last checked against code: 2026-11-24 (commit 6eabfc5). Mark anything unsure as "not verified".
+> Last checked against code: 2026-12-12 (shop as owner, food, scope, ticket 555); 2026-11-24 (commit 6eabfc5). Mark anything unsure as "not verified".
 
 Consumers were checked by reading sibling folders under `D:\DIDDI-DEV` (read-only) and cross-checked against each sibling's `INTEGRATIONS.md`. Paths in a sibling repo are written as `<repo>/<path>`. All routes below sit under the fixed prefix `/comms/v1` unless they start with `/health`, `/ready` or `/internal`.
 
@@ -71,7 +71,8 @@ DiddiComms publishes no JWKS, issues no tokens and ships no shared package.
 | DiddiFreeID | `POST` to the service-token URL (client credentials; `POST /auth/service/token` per `diddifree-auth/INTEGRATIONS.md`) | Get S2S tokens for Go, Send, Support | `app_base/core/service_tokens.py` | `IDENTITY_SERVICE_TOKEN_URL`, `IDENTITY_HTTP_TIMEOUT_SECONDS` | `502 SERVICE_TOKEN_UNAVAILABLE` on the dependent call. |
 | DiddiGo (`diddi-go-backend`) | `GET /internal/v1/comms/tasks/{task_type}/{task_id}` | Who is on the ride, are chat and calls allowed, phone for calls | `app_base/modules/context/infra/resolver_client.py` | entry `diddigo` in `OWNER_SERVICE_RESOLVERS_JSON` (`base_url`, `client_id`, `client_secret`, `audience`, `scope`) | `503 CONTEXT_RESOLVER_UNAVAILABLE`; 401/403 from Go → `502 CONTEXT_RESOLVER_AUTH_REJECTED`; 404 → `404 CONTEXT_NOT_FOUND`. Task chat and calls stop. |
 | DiddiSend (`diddi-send`) | `GET /internal/v1/comms/tasks/delivery/{delivery_id}` (contract `delivery-task-context.v1`) | Same, for deliveries | same file (`_parse_context_response`) | entry `diddisend` in `OWNER_SERVICE_RESOLVERS_JSON` | Same errors as DiddiGo. |
-| DiddiFood (`diddifood-backend`) | same path shape, if a `diddifood` resolver is configured | Same, for food orders | same file | entry `diddifood` in `OWNER_SERVICE_RESOLVERS_JSON` | Food route `food_order` written (ticket 104), not deployed; manifest status `partial`. Entry (with secret) still to be set in the deployed env. |
+| DiddiFood (`diddifood-backend`) | same path shape (task type `food_order`) | Same, for food orders | same file | entry `diddifood` in `OWNER_SERVICE_RESOLVERS_JSON` | Route written (ticket 104). The human added the `diddifood` entry in Portainer on 2026-12-11; end to end use not verified. Same errors as DiddiGo. |
+| DiddiShop (`diddi-shop`) | **Wanted, not possible yet**: `GET /internal/v1/comms/tasks/{task_type}/{task_id}` for shop orders | Same, for shop orders | same file (generic, no code needed) | entry `diddishop` in `OWNER_SERVICE_RESOLVERS_JSON` (not set) | `diddi-shop` has only `GET /internal/v1/comms/health` today, no task route, no scope. Opening a shop-order chat gives `503 CONTEXT_RESOLVER_NOT_CONFIGURED`. |
 | DiddiSupport (`diddi-support`) | `POST /support/v1/internal/cases` | Create the support case | `app_base/modules/support/read_client.py` (`create_case`) | `DIDDISUPPORT_BASE_URL`, `DIDDISUPPORT_CLIENT_ID`, `DIDDISUPPORT_CLIENT_SECRET`, `DIDDISUPPORT_AUDIENCE`, `DIDDISUPPORT_CREATE_SCOPE` | `503 SUPPORT_UNAVAILABLE`. Support cannot be opened. |
 | DiddiSupport | `POST /support/v1/internal/cases/{case_id}/messages` | Write a user message; write an AI message (`author_type: ai`, `author_id: service:diddicomms`) | same file (`send_user_message`, `send_ai_message`) | `DIDDISUPPORT_MESSAGES_SCOPE`, `DIDDISUPPORT_AI_MESSAGES_ENABLED` | `503 SUPPORT_UNAVAILABLE`. The user message is not stored locally either. |
 | DiddiSupport | `GET /support/v1/internal/cases/{case_id}/messages` | List user-visible messages of a support conversation | same file (`list_user_visible_messages`) | `DIDDISUPPORT_SCOPE` | `503 SUPPORT_UNAVAILABLE`. Support history cannot be read. |
@@ -109,7 +110,8 @@ DiddiFiles and DiddiPay are listed in the manifest as `proposed`. There is no cl
 | Target | Audience | Scope requested | Where the client id and secret come from |
 |---|---|---|---|
 | DiddiGo | `diddigo` | `diddigo:comms-task:read` | `OWNER_SERVICE_RESOLVERS_JSON` (per owner service) |
-| DiddiSend | `diddisend` | `diddisend:comms:delivery-context:read` | `OWNER_SERVICE_RESOLVERS_JSON` |
+| DiddiSend | `diddisend` | decided 2026-12-11: `diddisend:comms-task:read` (docs branch 460). DiddiSend still checks `diddisend:comms:delivery-context:read` until it changes | `OWNER_SERVICE_RESOLVERS_JSON` |
+| DiddiFood | `diddifood` | per the `diddifood` entry (values not read) | `OWNER_SERVICE_RESOLVERS_JSON` |
 | DiddiSupport | `DIDDISUPPORT_AUDIENCE` (default `diddi-support`) | `DIDDISUPPORT_SCOPE`, `DIDDISUPPORT_CREATE_SCOPE`, `DIDDISUPPORT_MESSAGES_SCOPE` (one token per scope) | `DIDDISUPPORT_CLIENT_ID`, `DIDDISUPPORT_CLIENT_SECRET` |
 
 Audiences and scopes for Go and Send are whatever the JSON says; the values above come from `manifests/diddicomms.v1.json`. Both providers expect the subject `service:diddicomms` (seen in `diddi-go-backend/INTEGRATIONS.md` and `diddi-support/src/diddi_support/presentation/internal_router.py`).
@@ -147,8 +149,10 @@ Audiences and scopes for Go and Send are whatever the JSON says; the values abov
 - **Support case creation depends on DiddiSupport allow-lists** (`CASE_DELEGATED_ORIGIN_SERVICES`, `CONTEXT_READER_ALLOWED_SERVICES`, `DIDDICOMMS_SERVICE_CLIENT_ID`, per `diddi-support/INTEGRATIONS.md`). Their deployed values are not verified.
 - **Food naming.** Our category catalog uses task type `food_order` for `diddifood`; `diddifood-backend/INTEGRATIONS.md` says Food serves resource type `order`. Not aligned yet.
 - **No reader of `diddicomms.events` outside this repo**, and nothing consumes `comms.delivery.event.received.v1`. The DiddiSend consumer currently only produces audit rows.
-- **`.env.example` sample scope for DiddiSend** (`diddisend:comms-task:read`) does not match what DiddiSend requires (`diddisend:comms:delivery-context:read`, `diddi-send/app/core/settings.py`). The deployed value of `OWNER_SERVICE_RESOLVERS_JSON` was not read.
-- **DiddiFood**: resolver entry exists only as a sample; no `/internal/v1/comms/tasks` route found in `diddifood-backend`.
+- **DiddiSend scope.** Human decision 2026-12-11: use `diddisend:comms-task:read`. Not working until DiddiFreeID registers it and DiddiSend accepts it (tickets 463, 465). The deployed `OWNER_SERVICE_RESOLVERS_JSON` was not read.
+- **DiddiFood**: route exists in `diddifood-backend` (ticket 104) and the human added the `diddifood` entry on 2026-12-11. Not verified end to end.
+- **DiddiShop** (human request 2026-12-12): shop must become an owner module like Go, Send and Food. Missing: a task route in `diddi-shop`, a task type name for shop orders (the support catalog `order_issue` only lists `diddifood`/`food_order`), a DiddiFreeID client and scope, then the `diddishop` entry. No comms code is needed for the resolver itself.
+- **Phone numbers (ticket 555, open).** DiddiGo asks comms to read phones from DiddiFreeID by user id instead of `participants[].phone_e164`. DiddiFreeID has no such route yet. Until then a `+000...` number must be treated as missing.
 - **DiddiFreeID registration** of the `diddicomms` clients, audience and scopes: `diddifree-auth/INTEGRATIONS.md` lists this repo as a token caller and JWKS reader, but the registered clients and scopes are data, not code. Not verified.
 - **Consumers of `GET /comms/v1/support/cases*`** (scope `diddicomms:support-cases:read`): none found in sibling application code.
 - **AI message contract.** DiddiSupport's internal router has a branch for `author_type` AI with `author_id == "service:diddicomms"`, but our flag `DIDDISUPPORT_AI_MESSAGES_ENABLED` defaults to `false`. End-to-end behaviour not verified.
