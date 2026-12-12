@@ -1247,6 +1247,15 @@ async def _ensure_user_can_read_conversation(session: AsyncSession, *, conversat
         ),
     )
     if not decision.allowed:
+        # Read denials are only logged: a client polling every 5 s would flood the audit table
+        # (ticket 461). The 404 hides that the chat exists; this line says why it was refused.
+        logger.warning(
+            "task_access_denied",
+            extra={
+                "reason": f"read:{decision.reason_code}:{task.owner_service}/{task.task_type}",
+                "conversation_id": str(conversation_id),
+            },
+        )
         raise ApiError(404, "CONVERSATION_NOT_FOUND", "Conversation was not found.")
 
 

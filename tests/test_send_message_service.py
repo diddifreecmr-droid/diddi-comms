@@ -43,6 +43,10 @@ class FakeSession:
         self.existing_message = existing_message
         self.added: list[object] = []
         self.execute_count = 0
+        self.commits = 0
+
+    async def commit(self) -> None:
+        self.commits += 1
 
     async def get(self, model, object_id):
         return self.conversation if object_id == CONVERSATION_ID else None
@@ -80,8 +84,9 @@ async def test_send_message_creates_message_audit_and_outbox_without_body_in_sid
 
 @pytest.mark.asyncio
 async def test_send_message_denies_outsider() -> None:
+    session = FakeSession(conversation=_conversation())
     service = SendMessageService(
-        FakeSession(conversation=_conversation()),
+        session,
         resolver_factory=lambda owner: FakeResolver(_context()),
     )  # type: ignore[arg-type]
 
@@ -92,6 +97,9 @@ async def test_send_message_denies_outsider() -> None:
             client_message_id="client-1",
             body="Hello",
         )
+
+    assert session.commits == 1  # the denial audit row is kept (ticket 461)
+    assert [getattr(item, "outcome", None) for item in session.added] == ["denied"]
 
 
 @pytest.mark.asyncio
