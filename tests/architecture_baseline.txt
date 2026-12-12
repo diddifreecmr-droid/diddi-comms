@@ -8,7 +8,6 @@ application-imports-infra-or-presentation app_base/modules/events/application.py
 file-over-800-lines app_base/modules/conversations/application.py
 file-over-800-lines app_base/modules/conversations/presentation/router.py
 module-not-layered app_base/modules/ai
-module-not-layered app_base/modules/calls
 module-not-layered app_base/modules/platform
 module-not-layered app_base/modules/realtime
 module-not-layered app_base/modules/support

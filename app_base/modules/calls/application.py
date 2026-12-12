@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -8,6 +9,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app_base.modules.audit.application import AuditEventDraft, AuditRecorder
+from app_base.modules.calls.infra.identity_phone import IdentityPhoneDirectory, phone_directory
 from app_base.modules.context.domain import TaskReference
 from app_base.modules.context.infra.factory import resolver_for_owner
 from app_base.modules.conversations.application import ResolverFactory
@@ -31,9 +33,16 @@ class CallAttemptResult:
 
 
 class CreateCallAttemptService:
-    def __init__(self, session: AsyncSession, *, resolver_factory: ResolverFactory = resolver_for_owner) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        resolver_factory: ResolverFactory = resolver_for_owner,
+        phone_directory_factory: Callable[[], IdentityPhoneDirectory] = phone_directory,
+    ) -> None:
         self.session = session
         self.resolver_factory = resolver_factory
+        self.phone_directory_factory = phone_directory_factory
         self.conversations = ConversationRepository(session)
         self.attempts = CallAttemptRepository(session)
         self.audit = AuditRecorder(session)
@@ -171,14 +180,11 @@ class CreateCallAttemptService:
             (participant for participant in context.participants if participant.user_id == target_user_id),
             None,
         )
-        if target is None or not target.phone_e164 or _is_placeholder_phone(target.phone_e164):
+        # The owner module says who is on the task; DiddiFreeID says their number (ticket 555).
+        phone = None if target is None else await self.phone_directory_factory().phone_of(target_user_id)
+        if phone is None:
             raise ValueError("CALL_TARGET_NUMBER_UNAVAILABLE")
-        return target.phone_e164
-
-
-def _is_placeholder_phone(phone: str) -> bool:
-    """DiddiGo stores ``+000...`` when it never got the real number (ticket 555): never dial it."""
-    return phone.strip().startswith("+000")
+        return phone
 
 
 class RecordCallClientResultService:

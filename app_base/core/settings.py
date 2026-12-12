@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     # contract. DiddiComms must never silently send an AI reply as a user.
     diddisupport_ai_messages_enabled: bool = False
 
+    # Service client to read a participant's phone number (ticket 555). Base URL: the token URL's host when empty.
+    diddifreeid_base_url: str | None = None
+    diddifreeid_client_id: str | None = None
+    diddifreeid_client_secret: str | None = None
+    diddifreeid_audience: str = "diddifree-id"
+    diddifreeid_phone_scope: str = "identity:comms-phone:read"
+
     owner_service_resolvers_json: str = "{}"
 
     otel_exporter_otlp_endpoint: str | None = None
